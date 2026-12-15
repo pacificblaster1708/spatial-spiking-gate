@@ -1,0 +1,47 @@
+\section{Historical reference scores and evaluation protocol}
+\label{app:reference}
+We retain aggregate scores from our earlier experiments to define comparison targets. Tables~\ref{tab:archive-class} and~\ref{tab:archive-seg} distinguish these records from the measured single-seed pilot in Section~6. The historical runs used other training schedules, implementations or input samplers. We do not have their per-object predictions. Consequently, a difference from one of these numbers is descriptive. It cannot support a paired test, a run-to-run variance estimate or a speedup claim. The evaluation code reuses these values without retraining historical models.
+
+\begin{table}[h]
+\centering
+\caption{Historical classification accuracy (\%) on ModelNet \citep{wu2015} and the main split of ScanObjectNN \citep{uy2019}. The four-step pooled graph is the primary reference. The repeated-time graph is a separate ablation. Dashes indicate missing scores.}
+\label{tab:archive-class}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{ModelNet} & \multicolumn{3}{c}{ScanObjectNN}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}
+Earlier configuration & 10 & 40 & OBJ-BG & OBJ-ONLY & PB-T50-RS\\
+\midrule
+Pooled graph, $T=1$&94.38&91.94&82.10&84.17&75.57\\
+Pooled graph, $T=4$&94.93&92.38&85.89&86.14&78.14\\
+Repeated-time graph, $T=4$&94.82&92.22&--&--&79.60\\
+Adaptive views&93.28&90.62&--&--&--\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Classification.}
+The pooled graph uses the strongest neighborhood current and forwards a binary indicator of firing over the integration window. The repeated-time variant rebuilds feature neighborhoods at successive steps. The adaptive-view variant chooses which region to observe next and can stop before using its full observation budget. Our proposed evaluation uses one 1,024-point graph per object, the matched surrogate and a separately fitted spatial correction. We fix this branch in advance and select its ridge penalty and gain on validation. The test set is excluded from fitting. An additional comparison between corrected and uncorrected logits of the newly trained network supports a paired analysis. In the augmented real-scan split, multiple views of one source object may enter different internal training and validation subsets. The official test split remains separate.
+
+\begin{table}[h]
+\centering
+\caption{Historical segmentation measurements (\%). ShapeNetPart \citep{yi2016} uses mean intersection over union (mIoU) averaged by object category and by instance. S3DIS \citep{armeni2016} uses mean class IoU and point accuracy on Area 5.}
+\label{tab:archive-seg}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+&\multicolumn{2}{c}{ShapeNetPart}&\multicolumn{2}{c}{S3DIS Area 5}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Earlier configuration & Class mIoU & Instance mIoU & mIoU & Accuracy\\
+\midrule
+Pooled graph, $T=4$ &82.01&85.10&--&--\\
+Adaptive views&--&83.21&48.50&82.62\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Extension to point labels.}
+A single class logit per object cannot predict part boundaries. We implement a pointwise extension using the same four graph blocks. With event matrix $H$, trilinear weights $\Phi$ and learned projection $P$, the local context is
+\[
+  L=\Phi\,\operatorname{diag}\big(\max(\Phi^\top\mathbf{1},10^{-6})\big)^{-1}\Phi^\top H P .
+\]
+We concatenate the event vector, local context, global maximum of $HP$ and point inputs. A shared pointwise network predicts each label. ShapeNetPart uses 2,048 points and the known object category to restrict valid parts. S3DIS uses the provided nine-channel blocks, holds out validation rooms outside Area 5 and evaluates every stored point in four disjoint groups of 1,024. Block scores can count overlapping scene points more than once. These two extensions await full training and evaluation. The historical values do not measure their performance.

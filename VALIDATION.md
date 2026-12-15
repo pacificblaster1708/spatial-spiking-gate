@@ -1,6 +1,6 @@
 # What has been checked
 
-Local tests ran on Windows, Python 3.12.16, PyTorch 2.8.0+cpu and NumPy 2.3.5. CUDA training, A100 and H100 capacity, speed and energy remain unverified. Research results in the paper are from the included CPU pilot. Synthetic tests only check software behavior.
+Local tests ran on Windows, Python 3.12.16, PyTorch 2.8.0+cpu and NumPy 2.3.5. CUDA training, A100 and H100 capacity, speed and energy remain unverified. The main paper reports the included CPU pilot. Appendix F separates historical aggregate scores and planned experiments. Synthetic tests only check software behavior.
 
 | Check | Observed result |
 | --- | --- |
@@ -13,7 +13,9 @@ Local tests ran on Windows, Python 3.12.16, PyTorch 2.8.0+cpu and NumPy 2.3.5. C
 | Shape check | Native, factored and matched arms each completed a 1,024-point forward, backward and evaluation step with CPU batch size 2 |
 | Input and output | A generated ten-class text fixture passed conversion and two one-epoch native fits. The summary produced eight paired and eight ensemble rows. The single-object joint classifier reproduced the corresponding saved logits within 0.0001 absolute tolerance |
 | Scheduling | The default all-suite dry run lists 78 fits and 23,400 epochs. The launcher dry run includes diagnostics and density adaptation |
-| Figures | Three signed example maps reconstructed the observed change in true-class margin within 0.001, including the regression. The paper compiled to 13 pages with eight pages of main text |
+| Figures | Three signed example maps reconstructed the observed change in true-class margin within 0.001, including the regression. The paper compiled to 14 pages with eight pages of main text |
+| New-method study | The dry run produced 15 classification and six segmentation fits without prior-model training. A two-seed fixture passed the historical score comparison. Both segmentation models completed a synthetic epoch, propagated gradients to the first graph layer and completed full point-count inference |
+| Data sources | Remote byte ranges verified the resampled ModelNet archive, ScanObjectNN main split filenames, ShapeNetPart HDF5 fields and S3DIS block index. The three ScanObjectNN converters ran on synthetic HDF5 files. Complete downloads and full training remain unverified |
 
 The setup shell script was syntax checked. Provisioning a Linux CUDA environment and measuring NVML require a compatible machine. Use the preflight stage before a long run. The ScanObjectNN and full ModelNet40 protocols are supplied for future experiments. No accuracy claim for these protocols is inferred from software tests.
 

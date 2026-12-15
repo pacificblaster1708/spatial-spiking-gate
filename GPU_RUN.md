@@ -1,5 +1,7 @@
 # Run the experiments on an A100 40 GB, an H100 80 GB, or both
 
+**For all seven settings with the previous baseline scores reused, follow [BENCHMARKS.md](BENCHMARKS.md).** This page covers optional classification replication and includes baseline training.
+
 These commands use Bash on a Linux GPU server. You can start them over SSH. Run from the repository root, use persistent disk, and keep one writer per output directory. The experiments start from scratch. A first run trains the native backbone once and evaluates the projected and corrected paths on that same checkpoint.
 
 ## 1. Install once per host

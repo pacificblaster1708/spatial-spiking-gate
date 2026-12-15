@@ -1,8 +1,35 @@
 # Where Spikes Occur
 
+## Start here for all seven settings, without retraining historical baselines
+
+**[Dataset links, file preparation and two-GPU commands](BENCHMARKS.md)** | [Previous scores](historical.csv) | [LaTeX paper](paper/main.pdf)
+
+The recommended experiment trains the new method on ModelNet10, ModelNet40, ScanObjectNN OBJ-BG, OBJ-ONLY and PB-T50-RS, ShapeNetPart and S3DIS Area 5. It reuses the historical scores and schedules seven new fits per seed. With both GPUs, run the A100 and H100 training lines in separate terminals after preparing data once.
+
+    bash setup.sh
+    source .venv/bin/activate
+    python benchmark_data.py --root data7
+    python benchmark_data.py --root data7 --check-only
+
+    # Terminal 1, A100 40 GB
+    CUDA_VISIBLE_DEVICES=0 python new_study.py --gpu a100 --seeds 0 --data data7 --out runs/new_a100
+
+    # Terminal 2, H100 80 GB
+    source .venv/bin/activate
+    CUDA_VISIBLE_DEVICES=1 python new_study.py --gpu h100 --seeds 1 2 --data data7 --out runs/new_h100
+
+    # Once both finish
+    python scoreboard.py runs/new_a100 runs/new_h100 --out reports/all_seeds
+
+Check the visible GPU order first. The device numbers above assume both GPUs are on one host. The historical model scores are comparison targets. The full-resolution accuracy of the new method is still unmeasured. Appendix F separates historical numbers from the new experiments.
+
+## Optional replication with baseline retraining
+
+The remaining instructions describe the separate classification ablations. Skip this section for the seven-setting study.
+
 **[GPU setup and run instructions](GPU_RUN.md)** | [Paper](paper/main.pdf) | [LaTeX and TikZ](paper/BUILD.md) | [Ablations](ABLATIONS.md) | [Verification](VALIDATION.md)
 
-## A100 40 GB and H100 80 GB
+### A100 40 GB and H100 80 GB
 
 Start with one native fit. This trains seed 0 for 300 epochs and compares the dense, projected and spatial paths at identical weights. After preparing data and activating the environment, choose the command matching the visible GPU.
 

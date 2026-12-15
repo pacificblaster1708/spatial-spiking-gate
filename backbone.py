@@ -112,7 +112,8 @@ def certified_bits(x,idx,layer,theta,trace=None):
     if trace is not None:trace.setdefault('reads',[]).append([reads,y.numel()*idx.shape[-1]])
     return y.to(x.dtype)
 
-def forward(net,pos,mode='factor',kind='static',route='max',alpha=.5,decay=1.,trace=None,graph='dynamic',base=1.):
+def forward(net,pos,mode='factor',kind='static',route='max',alpha=.5,decay=1.,trace=None,graph='dynamic',base=1.,return_graph=False):
+    if return_graph and mode!='factor':raise ValueError('Dense tasks use the factored graph')
     if mode=='native':return net(pos)['x']
     if mode not in ('factor','median','union','canonical','quotient','spatial','certified'):raise ValueError(mode)
     if net.training and kind=='static':raise ValueError('use matched or aptec for training')
@@ -172,6 +173,7 @@ def forward(net,pos,mode='factor',kind='static',route='max',alpha=.5,decay=1.,tr
             trace.setdefault('bits',[]).append(saved.detach())
         x=y
         xs.append(y)
+    if return_graph:return torch.cat(xs,dim=2)
     return readout(net,xs)
 
 def training_loss(net,pos,y,kind='matched',consistency=0.,route='max',alpha=.5,decay=1.,graph='dynamic',mode='factor',base=1.):

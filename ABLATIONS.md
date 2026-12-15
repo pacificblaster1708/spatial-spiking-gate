@@ -1,5 +1,7 @@
 # Experiment map for one GPU
 
+Use [the seven-setting study](BENCHMARKS.md) to skip historical training. The optional grids below retrain controls.
+
 The single-GPU runner is `run.py`. `launch.py` orchestrates it and adds diagnostics, the matched permutation controls, density adaptation and optional energy readings. The smaller `study.py` and `train.py` entry points remain for the earlier pilot. Use one root per dataset, sampler, point budget and hyperparameter configuration.
 
 ## Primary comparisons

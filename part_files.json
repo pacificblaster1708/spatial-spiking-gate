@@ -1,0 +1,38 @@
+{
+  "test0.h5": [
+    83904512,
+    "583510abdf28fc8f4a5540881ae5c43def1a2e4e45c698ef922a79dadf7cf764"
+  ],
+  "test1.h5": [
+    33841616,
+    "f6864451da1e131cad182bacc3001fa628f40af8e71cb538df9719c90c12b7df"
+  ],
+  "train0.h5": [
+    83904512,
+    "4b20415977f255d6f98a29dcdd02ccce4db68ebf58b63035575debd4e0a1505e"
+  ],
+  "train1.h5": [
+    83904512,
+    "0316357b70a327bfc91c5c17fb6b779b5734cb2aaffda318df872a03b528da3c"
+  ],
+  "train2.h5": [
+    83904512,
+    "6e7ee4138405d922b65d137a72f05e1c211c5db88a117a207c0199b5d7136f32"
+  ],
+  "train3.h5": [
+    83904512,
+    "83febcfa3727df4871030ed60562e6793c7cce8c63ce597deb55fa57dfb7fbeb"
+  ],
+  "train4.h5": [
+    83904512,
+    "729ee51512b5370759d57f32bf9d7be7afbd713313314db5fa8ffa576fde19c5"
+  ],
+  "train5.h5": [
+    77718344,
+    "b67d868446ada29231d522a1142afe80e6e5a8b8e46f5ef1bb4ca95d5fdd601a"
+  ],
+  "val0.h5": [
+    76612208,
+    "91fafb53b5e73c84d4134c579d5e1bc55bef099ccb13a498c323cffe860845cd"
+  ]
+}

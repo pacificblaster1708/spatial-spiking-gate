@@ -1,0 +1,16 @@
+id,model,steps,m10,m40,objbg,objonly,pb,part_class_miou,part_instance_miou,s3dis_miou,s3dis_oa,origin
+pointnet,PointNet,,93.0,89.2,73.3,79.2,68.0,80.39,83.7,41.1,,prior comparison tables
+pointnet2,PointNet++,,,90.7,82.3,84.3,77.9,81.85,85.1,,,prior comparison tables
+dgcnn,DGCNN,,95.2,92.9,86.0,86.2,78.1,82.33,85.2,,,prior comparison tables
+pointtransformer,Point Transformer,,94.28,93.7,,,,,,,,prior comparison tables
+spoint,Spiking PointNet,4,93.31,88.61,72.20,76.40,64.10,,,,,prior comparison tables
+spoint2,Spiking PointNet++,16,93.54,89.45,,,69.22,,,,,prior comparison tables
+spt,SPTransformer,4,94.76,91.43,82.80,83.40,78.03,81.32,82.9,,,prior comparison tables
+spm,SPMamba,4,,92.30,85.71,85.88,77.93,82.29,84.8,,,prior comparison tables
+e3d,E-3DSNN,1x4,,91.7,,,,,,,,prior comparison tables
+segcloud,SEGCloud,,,,,,,,,48.9,,prior comparison tables
+pointcnn,PointCNN,,,,,,,,86.1,57.3,,prior comparison tables
+graph_t1,Max-pooled spiking graph,1,94.38,91.94,82.10,84.17,75.57,,,,,author historical main table
+graph_t4,Max-pooled spiking graph,4,94.93,92.38,85.89,86.14,78.14,82.01,85.1,,,author historical main tables
+graph_rt4,Repeated temporal graph with adaptive threshold,4,94.82,92.22,,,79.60,,,,,author historical ablation
+views,Adaptive-view classifier and dense model,adaptive,93.28,90.62,,,,,83.21,48.50,82.62,author historical adaptive-view experiments

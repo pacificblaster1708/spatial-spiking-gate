@@ -1,6 +1,9 @@
 # Local data and training jobs
 /.venv/
 /data/
+/data7/
+/raw/
+*.partial
 /runs/
 /reports/
 /clouds.npz

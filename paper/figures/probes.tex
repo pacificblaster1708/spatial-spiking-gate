@@ -1,0 +1,22 @@
+% Native bars. Left panel spans 0--10 percent and right spans 0--100 percent.
+\begin{tikzpicture}[spike diagram]
+  \path[use as bounding box] (0,0) rectangle (480,142);
+  \node[sp heading,anchor=west] at (2,132) {(a) Bits changed by a point permutation};
+  \node[sp heading,anchor=west] at (248,132) {(b) Neighbor terms inspected};
+  \draw[sp divider] (238,4) -- (238,139);
+  \foreach \x/\tick in {43/0,117/5,191/10,289/0,363/50,437/100}{
+    \draw[spGrid,line width=.5pt] (\x,21) -- (\x,116);
+    \node[sp note] at (\x,10) {\tick\%};
+  }
+  \newcommand{\ProbeRow}[5]{%
+    \begin{scope}[shift={(0,{127-24*#1})}]
+      \node[anchor=west] at (2,0) {Block #1};
+      \node[anchor=west] at (248,0) {Block #1};
+      \fill[spRed] (43,-5) rectangle ++({14.8*#2},10);
+      \node[font=\footnotesize\bfseries,text=spRed,anchor=west] at ({48+14.8*#2},0) {#3\%};
+      \fill[spTeal] (289,-5) rectangle ++({1.48*#4},10);
+      \node[font=\footnotesize\bfseries,text=spTeal,anchor=west] at ({294+1.48*#4},0) {#5\%};
+    \end{scope}}
+  \input{figures/data/probes.tex}
+\end{tikzpicture}%
+

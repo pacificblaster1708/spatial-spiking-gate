@@ -1,0 +1,38 @@
+\section{From an input cloud to a class decision}
+To separate evidence about the readout from evidence about arithmetic, we use two executions of the same parameters. The dense execution evaluates an affine map on every edge and explicitly integrates each pooled current. At inference the following procedure computes the factored prediction. Use the same tie policy in both executions for a numerical comparison.
+
+\par\smallskip\hrule\smallskip
+\noindent\textbf{Algorithm 1. Factored graph inference with a spatial readout}
+\begin{enumerate}\setlength{\itemsep}{0pt}
+\item Use coordinates $X$, frozen graph and head parameters, number of steps $T$, correction $W,b_s,\eta$
+\item Set $H^0=X$ and compute the scalar first-crossing threshold $\theta_T$ once
+\item For {$\ell=1,\ldots,4$}
+\item \hspace{.8em}Select $k$ neighbors of every row of $H^{\ell-1}$ by squared distance
+\item \hspace{.8em}Fold the evaluation normalization into the projections $p_j$ and $q_i$ at layer $\ell$
+\item \hspace{.8em}For each point $i$ and channel $c$, restrict $j$ to the selected neighbors
+\item \hspace{1.5em}$H^\ell_{ic}\gets\ind\{\max_j p_{jc}+q_{ic}>\theta_T\}$
+\item End loop
+\item End loop
+\item Concatenate the four event maps along the channel axis to obtain $H$
+\item Compute $z$ by projecting $H$, pooling over points and averaging the temporal classifier logits
+\item Normalize the centered coordinates and construct the trilinear basis matrix $\Phi$ with 27 columns
+\item $S\gets\Phi^\top H/N$
+\item Return $z+\eta(\operatorname{vec}(S) W+b_s)$
+\end{enumerate}
+\hrule\smallskip
+
+\paragraph{What can stop early?}
+A point may have enough evidence to activate one channel while the other channels remain undecided. Finding a positive witness completes that channel because its output is a binary OR. To decide a negative event we must exhaust the candidates or bound every remaining value from above. The implementation first bounds responses over the cloud, then examines unresolved channels. The same reasoning would fail for a sum of signed contributions. A negative contribution can reverse an intermediate class margin, even if many graph channels have already fired. The stopping rule therefore gives no certificate for terminating acquisition of a partially observed shape.
+
+\paragraph{Grouped inference.}
+The eight-group experiment runs the algorithm independently on disjoint point sets of equal size. Each group uses its own coordinate normalization, graph and temporal head. The final score averages the eight logit vectors. For an affine correction, averaging the eight descriptors before projection gives the same score in real arithmetic. This commutation does not extend to the graph computation. The grouped graph cannot connect two points in different groups.
+
+\paragraph{How to read a map.}
+For a true class $a$ and alternative $b$, the signed component at point $i$ is
+$\eta\sum_{r,c}\phi_r(u_i)H_{ic}(W_{rc,a}-W_{rc,b})$.
+Its mean plus $\eta(b_{s,a}-b_{s,b})$ is the change in the pairwise margin.
+The plotted value is an additive decomposition with the graph held fixed. Removing a point would change its neighbors' features, so its deletion effect can be different.
+
+
+
+

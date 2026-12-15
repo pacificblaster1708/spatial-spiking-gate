@@ -1,0 +1,109 @@
+{
+  "config": {
+    "weights": "results/refresh/refreshed.pt",
+    "data": "clouds.npz",
+    "joint": "results/eval/joint.pt",
+    "out": "results/refresh",
+    "block": 1024,
+    "blocks": 1,
+    "k": 20,
+    "classes": 10,
+    "steps": 4,
+    "threads": 4,
+    "batch": 4,
+    "device": "cpu"
+  },
+  "scores": {
+    "val": {
+      "base1": {
+        "correct": 312,
+        "n": 399,
+        "oa": 78.19548872180451,
+        "macro": 69.81838970535483
+      },
+      "joint1": {
+        "correct": 324,
+        "n": 399,
+        "oa": 81.203007518797,
+        "macro": 73.64184004162165
+      }
+    },
+    "test": {
+      "base1": {
+        "correct": 654,
+        "n": 908,
+        "oa": 72.02643171806167,
+        "macro": 70.31627906976745
+      },
+      "joint1": {
+        "correct": 668,
+        "n": 908,
+        "oa": 73.568281938326,
+        "macro": 72.17209302325583
+      }
+    }
+  },
+  "ops_per_block": {
+    "shared": {
+      "knn_dots": 271581184,
+      "conv5": 536870912,
+      "head": 4728832
+    },
+    "native_edge": 1853358080,
+    "factor_edge": 92667904,
+    "max_comparisons": 9961472,
+    "graph_neuron_steps": 2097152,
+    "graph_static_thresholds": 524288,
+    "head_neuron_steps": 11264,
+    "joint_pool": 14155776,
+    "joint_affine": 138240,
+    "native_edge_input_bytes": 42434560,
+    "native_edge_output_bytes": 41943040,
+    "factor_neighbor_values_bytes": 41943040,
+    "distance_matrix_bytes": 4194304
+  },
+  "val_vs_base": {
+    "changed": 66,
+    "fixed": 32,
+    "harmed": 20,
+    "pp": 3.007518796992481,
+    "ci95": [
+      -0.5012531328320802,
+      6.516290726817042
+    ]
+  },
+  "val_seconds": 39.265244599984726,
+  "test_vs_base": {
+    "changed": 178,
+    "fixed": 69,
+    "harmed": 55,
+    "pp": 1.5418502202643172,
+    "ci95": [
+      -0.881057268722467,
+      3.9647577092511015
+    ]
+  },
+  "test_seconds": 93.26737059999141,
+  "ms": [
+    103.095,
+    112.5664,
+    105.3061,
+    118.8758,
+    129.9772,
+    101.3338,
+    116.4713,
+    122.9067,
+    146.8858,
+    107.1013,
+    117.1376,
+    110.1947,
+    110.1684,
+    103.3263,
+    103.5656,
+    100.8079,
+    103.7675,
+    108.1028,
+    104.4537,
+    155.8376
+  ]
+}

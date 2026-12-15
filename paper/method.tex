@@ -1,0 +1,98 @@
+\section{Retaining the locations of spikes}
+\begin{figure*}[t]
+\centering
+\SpikeFigure{association}
+\caption{A readout ambiguity. Two hypothetical spike fields on the same 30 sites exchange the upper and lower codes. Each channel still fires 15 times. Counting spikes separately in the two regions distinguishes the fields. Our implementation uses trilinear weights rather than the hard regions illustrated here.}
+\label{fig:swap}
+\end{figure*}
+\subsection{A graph of spiking units}
+An input comprises $N$ points $x_i\in\R^3$. Write $h_i^0=x_i$. At layer $\ell$, the network chooses the $k$ nearest points using squared Euclidean distance between the previous features. The query is eligible as a neighbor. The graph is recomputed in every layer. With layer indices suppressed, each center $i$ and neighbor $j$ produce current
+\begin{equation}
+ e_{ij}=\operatorname{BN}\big(A(h_j-h_i)+Bh_i\big).
+ \label{eq:edge}
+\end{equation}
+A channelwise maximum across $j\in\N_i$ supplies a fixed current to a spiking unit. The output $h_i^\ell$ indicates whether each channel fired at least once during $T$ steps. The four widths are $64,64,128,256$. Concatenating their outputs gives $H_i\in\{0,1\}^{512}$.
+
+Our temporal classifier projects $H_i$ to 1,024 continuous channels, takes separate global maxima and means, and drives two temporal spike streams. It concatenates the streams and applies two hidden linear layers of widths 512 and 256, with normalization, spiking activations and dropout, then a linear class readout. We keep the time-averaged logits $z$ of this entire path. Only the first four graph stages have the temporal OR structure used below.
+
+\subsection{Spatial correction}
+Center the positions by their mean and divide by their maximum centered radius, using a small positive floor on the denominator. Write $u_i$ for the resulting point. We associate a point with the 27 grid vertices $a\in\{-1,0,1\}^3$ by trilinear interpolation,
+\begin{align}
+ \phi_a(u)&=\prod_{d=1}^3[1-|u_d-a_d|]_+,\\
+ S_{ac}&=\frac{1}{N}\sum_i\phi_a(u_i) H_{ic}.
+ \label{eq:sketch}
+\end{align}
+At most eight weights are nonzero per point. We nevertheless use a dense matrix product and charge for all 27. An entry of $S$ is the fraction of points firing channel $c$ allocated to vertex $a$. The class scores become
+\begin{equation}
+ z'=z+\eta\big(\operatorname{vec}(S)W+b\big).
+ \label{eq:res}
+\end{equation}
+For ten classes this adds 138,240 weights and ten offsets. The baseline remains available at $\eta=0$. The correction is a conventional real-valued operation on spikes and coordinates.
+
+\begin{proposition}[Information retained]
+Given the pointwise codes, the spatial counts determine every channel rate and every coordinate-weighted first moment. Even the complete multiset of codes together with the complete multiset of positions need not determine the spatial counts.
+\end{proposition}
+\begin{proof}
+The hat functions sum to one and exactly interpolate linear functions on each grid interval. Thus $\sum_a S_{ac}=N^{-1}\sum_i H_{ic}$ and $\sum_a a S_{ac}=N^{-1}\sum_i u_i H_{ic}$. Consider two points at opposite ends of one axis. Place a single active bit on one endpoint, then swap the codes. The two multisets remain unchanged while the first moment reverses sign.
+\end{proof}
+
+This argument concerns the readout interface. It does not require the learned encoder to realize every hypothetical code assignment. A learned code may itself reveal position. A useful empirical test is therefore to compare Equation~\eqref{eq:res} with corrections using only $\sum_i H_i/N$ or only $\sum_i\phi(u_i)/N$.
+
+\paragraph{Estimation without a second backbone.}
+For each descriptor, center training features and divide by their root mean squared row norm. Fit a linear ridge map to centered one-hot labels with penalty $\lambda$. Rescale its output to match the training root mean square of the within-example centered original logits. Fit the map exclusively on the fitting split. Use validation accuracy to select $\lambda$ and $\eta$, preferring the smaller gain on ties. At inference these operations reduce to one affine map. We do not fit a new point encoder.
+
+\section{Selective computation in the graph}\label{sec:gate}
+\subsection{What time changes}
+Each graph unit receives the same scalar $s=\max_j e_{ijc}$ at every step. With initial state zero, decay one and unit subtractive reset, its pre-reset membrane before the first spike is $ts$. Let $f$ be the membrane rectifier in Appendix~\ref{app:details}. At each step the unit divides its rectified membrane by $1+0.5\sigma(s)+10^{-6}$ and fires if this ratio exceeds $0.5$. A spike subtracts one from the unrectified membrane. Only the first crossing matters for the binary graph output, so the relevant boundary is
+\begin{equation}
+ d(s)=\tfrac12(1+0.5\,\sigma(s)+10^{-6}).
+\end{equation}
+
+\begin{proposition}[Static graph gate]\label{prop:gate}
+The temporal OR equals $\ind\{s>\theta_T\}$ where $\theta_T$ uniquely solves $f(T\theta_T)=d(\theta_T)$.
+\end{proposition}
+\begin{proof}
+A nonpositive input cannot fire. For positive inputs the pre-first-spike trajectory increases. If no spike has yet occurred, step $T$ attains its largest pre-reset value. Consequently a spike occurs by $T$ exactly when $f(Ts)>d(s)$. The crossing lies in $(0,1/T)$ since $f(0)=0$, $f(1)=1$ and $0<d(s)<1$. On that interval $Tf'(Ts)$ exceeds $0.29T$ while $d'(s)\leq 1/16$. Beyond it $f(Ts)\geq 1$. This proves uniqueness, including the strict boundary convention.
+\end{proof}
+
+The threshold is about 0.600339 for one step and 0.145640 for four. The equivalence concerns the hard graph output. It does not extend to the downstream spike trains or their surrogate gradients. During the pilot we train the graph with a clipped linear surrogate centered at the matched threshold. The full recurrence is available as a control.
+
+\begin{figure*}[t]
+\centering
+\SpikeFigure{routing}
+\caption{Same event, different learning signal for one time step. Bars show five hypothetical currents. Three exceed the dashed threshold. Arrows specify the pooling weights on the backward pass, before multiplication by the surrogate derivative. Selecting the largest continuous input sends the gradient to the same edge as pooling before spiking.}
+\label{fig:routing}
+\end{figure*}
+\paragraph{Why pool first?}
+A monotone hard gate commutes with the maximum. Its backward pass depends on which edge receives the derivative. Taking a maximum over bits can select the first spike in storage order or share weight across tied spikes. Taking a maximum over currents selects the strongest edge even when several edges fire (Figure~\ref{fig:routing}). This distinction matters for learning even with identical forward events.
+
+\subsection{Which edges can be skipped?}
+Let evaluation-mode batch normalization be $D v+b$ for diagonal $D$. Moving the linear maps before gathering, following \citet{li2021}, gives
+\begin{equation}
+ p_j=DAh_j,\quad q_i=D(B-A)h_i+b,\quad
+ e_{ij}=p_j+q_i.
+\end{equation}
+Folding the sign of $D$ into $p_j$ before the maximum handles negative normalization scales. The linear cost falls from $2NkCF$ to $2NCF$ for input and output widths $C,F$. The dense neighbor search and comparisons remain.
+
+For a channel let $p^-,p^+$ be the minimum and maximum over \emph{all} candidates in the cloud. If $p^-+q_i>\theta_T$ the bit is on for any nonempty neighborhood. If $p^++q_i\leq\theta_T$ it is off. Otherwise query the selected neighbors in order and stop the channel as soon as one sum exceeds the threshold. These tests preserve the factored decision by monotonicity. They do not remove the need to discover the neighborhood.
+
+We compare a dense gather with an explicit implementation that compacts unresolved center--channel pairs after each neighbor. This second implementation measures the number of terms actually inspected. It can be slow on general-purpose processors. In a separate control, identical binary centers share a query against the original candidate list. We retain candidate multiplicities and use the same top-$k$ primitive. This requires consistent tie selection for identical rows.
+
+\section{A local decision under ambiguous graphs}
+The preceding tests assume a selected neighborhood. In stages two through four, squared distances between binary codes are integers. Let $r_i$ be the $k$th smallest distance, $I$ the points strictly inside this radius, and $B$ the points exactly on it. Write $b=|B|$ and $r=k-|I|$. If $b>r$, the distance criterion alone does not specify the graph. Distinct point indices count separately, even when their codes coincide.
+
+\begin{theorem}[Majority over tied neighborhoods]\label{th:ties}
+Condition on the current feature matrix and fixed evaluation statistics. Include $I$ and choose a uniformly random $r$-subset of $B$. If no interior point activates the channel and $a$ boundary points activate it, then
+\begin{equation}
+ P(\text{spike})=1-\frac{\binom{b-a}{r}}{\binom{b}{r}}.
+\end{equation}
+Let $m$ be the smallest positive integer for which $2\binom{b-m}{r}\leq\binom{b}{r}$. A channelwise Bayes decision for Hamming loss takes the larger of the interior maximum and the $m$th largest boundary current and compares it with $\theta_T$.
+\end{theorem}
+\begin{proof}
+There are $\binom{b}{r}$ equally likely boundary subsets. Exactly $\binom{b-a}{r}$ miss every witness, taking the binomial coefficient to be zero when the top argument is too small. With an interior witness the probability is one. Otherwise the probability reaches one half precisely when $a\ge m$. That is the order-statistic test in the statement. Hamming loss adds the marginal risks even when channels share neighbors. We choose the active bit at equality.
+\end{proof}
+
+For example, if two of six boundary points are needed, a single witness fires with probability $1/3$. Two witnesses suffice for $9/15$. The majority rule thus requires the second-largest response. Taking the union of all boundary candidates would instead accept one witness.
+
+The theorem is local. Different channels can select incompatible sets of witnesses. The resulting vector need not correspond to any single graph, and the rule does not minimize classification error or marginalize an entire network. A top-$k$ implementation also need not sample uniformly. We compare this explicit prior with deterministic alternatives, including a secondary spatial distance that only orders points within a Hamming shell.
+

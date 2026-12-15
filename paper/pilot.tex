@@ -1,0 +1,52 @@
+\section{Experiments}
+\subsection{What is being compared?}
+We use all ten ModelNet10 categories \citep{wu2015} and the official object split. We sample meshes ourselves. Our primary CPU experiment trains one full-width graph network from scratch on 128 points per shape for 12 epochs. We use the matched surrogate for the graph gates and the recurrent temporal head. We choose epoch 11 on 399 validation objects (369 correct, 92.48\%). We freeze all learned parameters before fitting the corrections. Appendix~\ref{app:details} specifies preprocessing and optimization.
+
+We call the dense implementation \emph{native}. It materializes all edge messages, applies the full graph recurrence and evaluates the temporal classifier. The factored implementation reuses the same learned tensors. Comparing their outputs on the same objects separates numerical differences in execution from differences caused by training.
+
+\begin{table*}[t]
+\caption{ModelNet10, one 128-point graph per object. The final columns count errors repaired and introduced relative to the native executable on the same 908 objects. Intervals are paired, per-object bootstrap intervals in percentage points. The correction arms all use the factored graph.}
+\label{tab:results}
+\centering
+\begin{tabular}{lrrrrrrr}
+\toprule
+Variant & Val.\ (\%) & Test correct & Test (\%) & Macro (\%) & Fixed & Harmed & 95\% interval for change\\
+\midrule
+Native forward & -- & 787 & 86.67 & 85.70 & -- & -- & --\\
+Factored gate & 92.48 &787&86.67&85.70&0&0& $[0.00,0.00]$\\
+Shared centers &92.48&787&86.67&85.70&0&0&$[0.00,0.00]$\\
+\midrule
+Spatial tie break &92.73&786&86.56&85.50&7&8&$[-0.99,0.77]$\\
+Shell majority &92.48&790&87.00&86.13&12&9&$[-0.66,1.32]$\\
+Entire shell &93.23&788&86.78&85.80&14&13&$[-0.99,1.21]$\\
+Canonical order &92.73&793&87.33&86.36&12&6&$[-0.22,1.54]$\\
+\midrule
+Coordinates only &93.23&788&86.78&85.81&8&7&$[-0.77,0.99]$\\
+Spike rates only &92.48&787&86.67&85.70&0&0&$[0.00,0.00]$\\
+Spatial spike counts &93.23&808&88.99&88.04&37&16&$[0.77,3.85]$\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Does spatial evidence improve accuracy?}
+Table~\ref{tab:results} shows a net gain of 21 correct classifications for spatial spike counts. Of 57 changed decisions, 37 repair a mistake, 16 introduce a mistake and four switch between two incorrect labels. The mean class accuracy also rises, by 2.34 points. The gain for spatial counts is larger than that from either marginal. The rate-only correction selects zero gain on validation. This does not establish that all rate classifiers fail.
+
+Three candidates tied at 372 of 399 on validation. In the recorded candidate order, the entire-shell rule came first and was the automatic selection, yielding 86.78\% on test. The spatial correction is a separately evaluated method with its own validation-tuned gain of 2 and penalty 0.03. Its 88.99\% cannot be assigned to an automatic search across methods. The intervals condition on one fitted model and do not adjust for comparing multiple variants.
+
+\paragraph{Where the gain comes from.}
+The improvement is highly concentrated. Correct nightstand predictions rise from 45 to 65 out of 86. In particular, 32 nightstands were mistaken for dressers before correction, compared with 18 afterward. In the reverse direction, seven dressers were mistaken for nightstands before and twelve afterward. Total dresser accuracy falls by three examples. Desk and table gain four and two correct classifications, respectively.
+
+Excluding nightstands in a post hoc sensitivity analysis leaves 17 repairs and 16 new errors on 822 objects, a change of $+0.12$ points (95\% interval $[-1.22,1.46]$). This pattern is consistent with spatial cues helping particular aligned categories. It gives little evidence of a broad improvement across categories.
+
+\subsection{Can we keep the original decision?}
+The factored implementation changes zero predicted labels on 908 objects. Four objects have nonidentical floating-point logit vectors, with maximum absolute deviation 0.0273 or less. This matters for deployment. Algebraic equality of the operators does not imply universal bitwise equivalence after rounding and successive graph reconstruction.
+
+We measure graph stability on 48 validation objects. Of the 6,144 centers at each binary-input layer, respectively 4,415, 4,753 and 4,487 admit more tied candidates than remaining slots. A random input permutation changes 0.75\%, 4.08\% and 8.91\% of aligned spike bits in these layers. None of the 48 top labels changes. The majority, union, spatial and canonical controls remove the observed bit differences for these permutations. Their accuracy intervals all include zero change on the test set. Under this protocol, stabilizing the intermediate representation is easier to demonstrate than improving the final labels.
+
+\begin{figure*}[t]
+\centering
+\SpikeFigure{probes}
+\caption{Measurements on 48 validation shapes with 128 points. Left, fraction of graph outputs changed after permuting points and restoring their original indexing. Right, fraction of all $NkF$ candidate values read by the selective procedure within each layer, excluding the initial bound reductions. Eliminating many reads does not imply a faster implementation.}
+\label{fig:probes}
+\end{figure*}
+

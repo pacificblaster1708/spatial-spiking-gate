@@ -1,0 +1,12 @@
+\section{Discussion}
+The most reliable practical gain in this experiment is executing the same backbone more efficiently. Its source is a combination of projection reuse and a decision test specific to the graph neuron. Although the selective procedure can certify that many responses need no further comparisons, its software overhead makes it a poor default on this CPU.
+
+The accuracy result is narrower. Recovering spatial evidence helps distinguish a specific pair of classes under this sampler. It also costs additional real-valued parameters. A parameter-matched nonlinear control, independent re-training and validation on unoriented scans would test whether location, classifier capacity or dataset alignment explains the result. A continuous counterpart using the same spatial basis is necessary before attributing any advantage to spiking itself.
+
+\paragraph{A test of the spatial hypothesis.}
+The two marginal controls leave an alternative explanation. A large linear map may help simply because it offers more degrees of freedom. We therefore specify a stronger control for replication. After forming the graph, apply an independent, fixed permutation to the coordinate rows of each object before computing $S$. This preserves the full list of event vectors, the full list of position weights and the number of fitted coefficients. Only the correspondence changes. Refit the map with the same validation grid. An aligned advantage over this control would support the role of local correspondence. If shuffling performs equally well, the spatial interpretation is weak.
+
+We also propose replacing each spike map by the continuous output of a graph block with a leaky rectifier. Using the same permutation test within this network probes whether the value of correspondence depends on binarization. Both tests are implemented in the accompanying code and remain open empirical questions.
+
+The majority rule removes a source of order dependence without a convincing test-accuracy advantage here. Its value may be higher for tasks sensitive to per-point features. This study does not test that conjecture. We restrict the claims to classification, and draw no conclusion about scene segmentation or the effect of temporal OR on dense labels.
+

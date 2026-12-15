@@ -1,0 +1,18 @@
+\subsection{Comparison with prior accuracy reports}
+
+\begin{table}[t]
+\caption{Published ModelNet40 overall accuracy. These are context only. This study has no ModelNet40 test result.}
+\centering
+\begin{tabular}{@{}lr@{}}
+\toprule
+Method and source & OA (\%)\\
+\midrule
+E-3DSNN \citep{qiu}&91.70\\
+SDT, $T=4$ \citep{lu}&92.46\\
+3DSMT, no voting \citep{zhou}&94.70\\
+3DSMT, voting \citep{zhou}&95.20\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The motivation for retaining a strong graph backbone is accuracy. On ModelNet40 a margin of a few tenths of a point over earlier baselines would be inconclusive without independent training runs. The more recent transformer and hybrid results also change the comparison. None of the arithmetic measurements here establishes a favorable accuracy--cost trade-off relative to those systems. Such a comparison would require matching inputs, test-time voting, implementation and hardware.

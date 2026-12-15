@@ -1,0 +1,27 @@
+% Signed counts relative to the uncorrected eight-group decisions.
+\begin{tikzpicture}[spike diagram]
+  \path[use as bounding box] (0,0) rectangle (480,136);
+  \node[sp heading,anchor=west] at (0,127) {Eight groups with matched calibration};
+  \fill[spTeal] (291,127) circle[radius=3pt];
+  \node[anchor=west] at (299,127) {Errors fixed};
+  \fill[spRed] (374,127) circle[radius=3pt];
+  \node[anchor=west] at (382,127) {Errors introduced};
+  \draw[spGrid] (0,115) -- (480,115);
+  \draw[sp divider] (240,4) -- (240,110);
+  \newcommand{\RepairRow}[5]{%
+    \begin{scope}[shift={({246*#1},{100-20*#2})}]
+      \node[anchor=west,font=\small] at (0,0) {#3};
+      \draw[spGray,line width=.52pt] (79,-9) -- (79,9);
+      \ifnum#4>0
+        \fill[spTeal] (79,-4.5) rectangle ++({5*#4},9);
+        \node[text=spTeal,anchor=west,font=\footnotesize\bfseries] at ({82+5*#4},0) {#4};
+      \fi
+      \ifnum#5>0
+        \fill[spRed] (79,-4.5) rectangle ++({-5*#5},9);
+        \node[text=spRed,anchor=east,font=\footnotesize\bfseries] at ({76-5*#5},0) {#5};
+      \fi
+      \ifnum\numexpr#4+#5\relax=0 \node[sp note,anchor=west] at (83,0) {0};\fi
+    \end{scope}}
+  \input{figures/data/repairs.tex}
+\end{tikzpicture}%
+

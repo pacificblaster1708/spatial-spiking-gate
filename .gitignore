@@ -1,0 +1,27 @@
+# Local data and training jobs
+/.venv/
+/data/
+/runs/
+/reports/
+/clouds.npz
+/ModelNet10.zip
+/REVIEW_NOTES.md
+*.h5
+*.pth
+*.npy
+*.partial.npz
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.env
+.env.*
+/paper/*.aux
+/paper/*.bbl
+/paper/*.blg
+/paper/*.log
+/paper/*.out
+/paper/*.xdv
+/paper/*.fls
+/paper/*.fdb_latexmk
+/paper/*.synctex.gz
+

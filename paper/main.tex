@@ -1,0 +1,78 @@
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx,booktabs}
+\usepackage{hyperref}
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+\usepackage[preprint]{icml2027}
+\usepackage{amsmath,amssymb,amsthm}
+\input{figures/style.tex}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\Z}{\mathcal{Z}}
+\newcommand{\N}{\mathcal{N}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\method}{spatial spike counts}
+\icmltitlerunning{Spatial Evidence in Spiking Graphs}
+\begin{document}
+\twocolumn[
+\icmltitle{Where Spikes Occur: Preserving Spatial Evidence\\ in Dynamic Graph Networks}
+\begin{icmlauthorlist}
+\icmlauthor{Anonymous Authors}{anon}
+\end{icmlauthorlist}
+\icmlaffiliation{anon}{Anonymous Institution}
+\icmlcorrespondingauthor{Anonymous Authors}{withheld}
+\icmlkeywords{spiking neural networks, point clouds, dynamic graphs, efficient inference}
+\vskip 0.3in
+]
+\printAffiliationsAndNotice{}
+\input{abstract}
+\section{Introduction}
+Consider a point cloud of a low cabinet. The top, handles and base can excite different feature channels. If we swap the codes at the top and base while retaining their multiplicities, a shared pointwise projection followed by global maximum and mean pooling cannot detect the swap. Learned features can encode positions internally. The question is whether preserving their explicit association with coordinates adds evidence that the classifier otherwise loses.
+
+We build a four-stage dynamic graph classifier for this test (Figure~\ref{fig:architecture}). At each stage we pool the strongest current from a neighborhood, integrate that current over time and pass a binary event map to the next graph. Dynamic neighborhoods thus depend on which channels fire together. We retain the multiscale maps for a second readout that distributes each event among nearby grid vertices. A linear correction adds the resulting evidence to the class logits. Setting its gain to zero recovers the baseline with identical weights.
+
+There is a computational reason to work with the individual spikes. A feature at a point fires if \emph{any} selected neighbor provides sufficient current. In our graph layers, this reduces a temporal simulation to a scalar comparison. Combined with an existing transformation of linear EdgeConv \citep{li2021}, this observation removes repeated projections and provides stopping rules for individual channels. It leaves the downstream temporal classifier intact.
+
+There is also a statistical complication. A binary representation has few possible distances. The last neighbor admitted by a top-$k$ implementation can depend on point order, so two permutations of one shape can create different spike fields. We derive an exact per-channel majority rule over all ways to fill a tied neighborhood. This gives an order-independent local reference for testing whether arbitrary graph choices affect the classifier.
+
+Our experiments distinguish three interventions. Algebraic execution should preserve the model's predictions. Resolving tied neighbors changes the graph. Spatial correction changes only the readout. We evaluate each against the same trained parameters, report paired errors and test the correction against both of its marginal features. The empirical study is a single-seed CPU pilot. We separate a single-graph experiment from exploratory aggregation across disjoint groups.
+
+\begin{figure*}[t]
+\centering
+\SpikeFigure{architecture}
+\caption{Two readouts share four graphs. Each block selects neighbors using its input features, then pools their currents before generating binary events. The upper branch aggregates over points and time. The lower branch retains the location of each event and adds a correction to the final scores.}
+\label{fig:architecture}
+\end{figure*}
+\section{Related work}
+\paragraph{Point sets and binary graphs.}
+PointNet \citep{qi2017} characterizes how max aggregation selects critical points. DGCNN \citep{wang2019} changes the graph with its learned features. Binary graph networks already exploit Hamming-space search \citep{bahri}. Our question concerns the uncertainty \emph{within} a Hamming shell at a fixed graph layer. We retain dense distance calculations in the implementation.
+
+\paragraph{Efficient operators.}
+\citet{li2021} show that one can exchange linear transformation and neighborhood gathering for appropriate edge functions. We use this identity directly. The effect of pooling order around a hard activation must also be distinguished from earlier binarization practice \citep{rastegari}. For a common monotone threshold the two orders have identical hard outputs. Their gradients can differ because the selected edge changes. Section~\ref{sec:gate} makes the training convention explicit.
+
+\paragraph{Spatial pooling.}
+Spatial pyramids count visual words by location \citep{spm}. Bilinear pooling captures associations between feature families \citep{lin}. Our descriptor is a cross-moment of a fixed, three-dimensional position basis and a learned multiscale binary code. We use a frozen graph and an additive classifier so that the value of the association can be tested separately from end-to-end retraining.
+
+\paragraph{Spiking 3D models.}
+Recent systems include spike sparse convolution \citep{qiu}, discrepancy attention \citep{lu} and a hybrid Mamba--Transformer \citep{zhou}. Their different training protocols and hardware assumptions make arithmetic energy ratios difficult to interpret. We use wall-clock measurements for this implementation and label published accuracy numbers separately.
+
+\input{method}
+\input{results}
+\input{conclusion}
+\section*{Impact Statement}
+This study concerns the computational cost and reliability of classifying point clouds. A permutation-sensitive decision could be problematic in robotics, especially if an input pipeline changes point order. The reported tests concern synthetic objects and cannot establish reliability on live sensors. The spatial readout can exploit canonical orientation, which may create systematic errors when deployment poses differ. We report no electricity or carbon savings because these were not measured.
+\clearpage
+\bibliography{references}
+\bibliographystyle{icml2027}
+\clearpage
+\appendix
+\onecolumn
+\raggedbottom
+\input{appendix}
+\clearpage
+\input{perclass}
+\end{document}
+
+
+

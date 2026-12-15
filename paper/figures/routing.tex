@@ -1,0 +1,28 @@
+% The same five currents and hard output in all three panels.
+\begin{tikzpicture}[spike diagram]
+  \path[use as bounding box] (0,0) rectangle (480,117);
+  \foreach \xx in {160,320}{\draw[sp divider] (\xx,3) -- (\xx,113);}
+  \foreach \off/\heading/\captiontext in {
+    0/{(a) First active edge}/{Full weight to edge 1},
+    160/{(b) Uniform tie gradient}/{One third to edges 1, 3, 4},
+    320/{(c) Maximum current}/{Full weight to edge 3}}{
+    \begin{scope}[shift={(\off,0)}]
+      \foreach \i/\v/\col in {1/0.72/spBlue,2/0.38/spPurple,3/0.92/spTeal,4/0.68/spOrange,5/0.20/spRed}{
+        \fill[\col] ({17*\i-4.8},61) rectangle ++(9.6,{43*\v});
+        \node at ({17*\i},{66+43*\v}) {\v};
+        \node[sp note] at ({17*\i},54) {\i};
+      }
+      \draw[sp threshold] (8,{61+43*.600339}) -- (94,{61+43*.600339});
+      \draw[line width=.65pt] (8,61) -- (94,61);
+      \draw[sp arrow] (95,79) -- (104,79);
+      \node[sp block,minimum width=44pt,minimum height=34pt] at (128,79)
+        {Output\\[3pt]\textbf{\color{spBlue}1}};
+      \node[sp correction,minimum width=141pt,minimum height=16pt] at (80,26) {\captiontext};
+      \node[sp heading] at (80,7) {\heading};
+    \end{scope}
+  }
+  \foreach \pos/\col in {17/spBlue,177/spBlue,211/spTeal,228/spOrange,371/spTeal}{
+    \draw[sp arrow,draw=\col] (\pos,35) -- (\pos,48);
+  }
+\end{tikzpicture}%
+

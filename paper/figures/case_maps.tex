@@ -1,0 +1,26 @@
+% Panel parameters: center, letter, row ID, true class, old/new predicted class,
+% old/new margins and label color. Coordinates and signed contributions live in data/.
+\begin{tikzpicture}[spike diagram]
+  \path[use as bounding box] (0,0) rectangle (480,146);
+  \foreach \xx in {160,320}{\draw[sp divider] (\xx,19) -- (\xx,142);}
+  \newcommand{\CasePanel}[9]{%
+    \begin{scope}[shift={(#1,0)}]
+      \node[sp heading] at (0,139) {(#2) #4};
+      \begin{scope}[shift={(0,86)}]
+        \MarginCloud{#3}
+      \end{scope}
+      \node[font=\footnotesize\bfseries] at (-35,34) {#5};
+      \draw[sp arrow] (-8,34) -- (8,34);
+      \node[text=#9,font=\footnotesize\bfseries] at (35,34) {#6};
+      \node at (0,21) {True-class margin\enspace \SpikeMath{#7\ \to\ #8}};
+    \end{scope}}
+  \input{figures/data/cases.tex}
+  \node[text=spRed,anchor=east] at (193,6) {Favors alternative};
+  \foreach \i in {0,...,64}{
+    \pgfmathtruncatemacro{\mix}{abs(\i-32)*100/32}
+    \ifnum\i<32 \def\basecolor{spNegative}\else\def\basecolor{spPositive}\fi
+    \fill[\basecolor!\mix!spNeutral] ({201+1.2*\i},3) rectangle ++(1.26,6);
+  }
+  \node[text=spBlue,anchor=west] at (287,6) {Favors true class};
+\end{tikzpicture}%
+

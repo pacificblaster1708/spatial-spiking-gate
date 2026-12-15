@@ -1,0 +1,31 @@
+\subsection{More points change the graph}
+Increasing the number of input points changes the scale of a fixed-$k$ neighborhood. We evaluate the frozen 128-point model on 1,024 points in two ways. The direct path builds a single large graph. The disjoint path partitions the randomly sampled point array into eight contiguous groups of 128, constructs one graph per group, applies the shared model and averages logits. Every coordinate enters one group. This is a form of test-time aggregation, with eight readouts and no cross-group edges. It does not reproduce the predictions of a single graph.
+
+\begin{figure*}[t]
+\centering
+\SpikeFigure{case_maps}
+\caption{Two repairs and one regression under eight-group calibration. Color gives each point's signed contribution to the true logit minus the displayed alternative, excluding bias. Saturation is clipped at each object's 95th percentile of absolute contributions. The margins include bias. Examples illustrate the correction mechanism and were selected after evaluation.}
+\label{fig:case_maps}
+\end{figure*}
+\begin{table}[t]
+\caption{Changing coverage without changing the checkpoint. Spatial uses the correction fitted on 128-point inputs. The entries are test accuracies.}
+\label{tab:coverage}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Graphs & Points & Base (\%) & Spatial (\%)\\
+\midrule
+$1\times128$ &128&86.67&88.99\\
+$4\times128$ &512&87.89&90.09\\
+$8\times128$ &1,024&87.89&90.53\\
+$1\times1024$ &1,024&25.11&40.64\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:coverage} exhibits a severe transfer failure. Applying the small-graph checkpoint directly to 1,024 points works poorly even on validation (42.36\% base accuracy). These numbers concern a deliberately mismatched input density. They must not be used as a proxy for a network trained on full clouds.
+
+Under matched eight-block execution, spatial counts repair 34 errors and introduce ten. The paired gain is 2.64 percentage points (95\% interval $[1.32,4.07]$). The nightstand class accounts for the entire net increase of 24 correct decisions. The mean over classes rises from 86.94\% to 89.79\%. The arithmetic budget of the eight corrected blocks is 716.58 million counted products. They use one eighth of the distance-product work of a 1,024-point graph but execute eight classifier heads. The median time in a separate 20-trial run with all eight groups batched as one object was 106.12\,ms.
+
+\input{extra}
+\input{compare}

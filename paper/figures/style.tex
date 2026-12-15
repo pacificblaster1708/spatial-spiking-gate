@@ -1,0 +1,55 @@
+% Shared drawing primitives. All geometry and text are typeset within TeX.
+\usepackage{tikz}
+\definecolor{spInk}{HTML}{132D48}
+\definecolor{spGray}{HTML}{425B72}
+\definecolor{spBlue}{HTML}{245DA5}
+\definecolor{spDeep}{HTML}{103E77}
+\definecolor{spSky}{HTML}{79BCE7}
+\definecolor{spGrid}{HTML}{C8D6E2}
+\definecolor{spFog}{HTML}{EDF3F7}
+\definecolor{spIce}{HTML}{E8F3FF}
+\definecolor{spGold}{HTML}{B5621D}
+\definecolor{spPeach}{HTML}{FFF0E1}
+\definecolor{spTeal}{HTML}{087869}
+\definecolor{spRed}{HTML}{BA422B}
+\definecolor{spPurple}{HTML}{7446AD}
+\definecolor{spOrange}{HTML}{D58020}
+\definecolor{spPositive}{HTML}{004DB4}
+\definecolor{spNegative}{HTML}{CC2D17}
+\definecolor{spNeutral}{HTML}{BFCAD5}
+\tikzset{
+  spike diagram/.style={x=1pt,y=1pt,draw=spInk,line cap=round,
+    line join=round,every node/.style={text=spInk,font=\footnotesize,
+    inner sep=0pt,outer sep=0pt,align=center}},
+  sp heading/.style={font=\small\bfseries},
+  sp note/.style={font=\footnotesize,text=spGray},
+  sp block/.style={draw=spBlue,fill=spIce,line width=.7pt,rounded corners=2.6pt},
+  sp correction/.style={draw=spGold,fill=spPeach,line width=.7pt,rounded corners=2.6pt},
+  sp arrow/.style={->,>=stealth,line width=1pt,draw=spInk},
+  sp divider/.style={draw=spGrid,dash pattern=on 2pt off 2pt,line width=.8pt},
+  sp threshold/.style={draw=spRed,dash pattern=on 2.2pt off 1.6pt,line width=.9pt}
+}
+% The font stays the same across the article, labels and mathematical symbols.
+\newcommand{\SpikeMath}[1]{\scalebox{.85}{\normalsize\ensuremath{#1}}}
+\newcommand{\SpikeFigure}[1]{%
+  \begingroup
+  \resizebox{\linewidth}{!}{\ignorespaces\input{figures/#1.tex}\unskip}%
+  \endgroup}
+% Native PGF circles are faster than creating thousands of separate TikZ nodes.
+% Keep painter's order so foreground samples cover background samples.
+\newcommand{\CloudPoint}[3]{%
+  \pgfsetfillcolor{\CloudInk{#3}}%
+  \pgfpathcircle{\pgfpoint{#1pt}{#2pt}}{\CloudRadius}%
+  \pgfusepath{fill}\ignorespaces}
+\newcommand{\ChairCloud}{%
+  \def\CloudRadius{.72pt}%
+  \def\CloudInk##1{spSky!\the\numexpr ##1*100/32\relax!spDeep}%
+  \input{figures/data/chair.tex}}
+\newcommand{\MarginInk}[1]{%
+  \ifnum#1<32 spNegative!\the\numexpr(32-#1)*100/32\relax!spNeutral%
+  \else spPositive!\the\numexpr(#1-32)*100/32\relax!spNeutral\fi}
+\newcommand{\MarginCloud}[1]{%
+  \def\CloudRadius{1.20pt}%
+  \let\CloudInk\MarginInk
+  \input{figures/data/case#1.tex}}
+

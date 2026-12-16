@@ -1,10 +1,36 @@
 # Where Spikes Occur
 
-## Start here for all seven settings, without retraining historical baselines
+## Start here on one H100
+
+**[Original training, full-data refit, and same-checkpoint comparisons](RECOVERY.md)**
+
+From this checkout inside the GPU allocation, use the existing Python environment.
+On a fresh host first run `bash setup.sh`. Keep the GPU visibility assigned by Slurm.
+
+```bash
+git pull --ff-only
+bash h100_first.sh
+```
+
+This launches **OBJ-BG, seed 0 only**. It verifies the raw XYZ files, samples 1,024 of
+2,048 points by farthest-point sampling, runs one disposable training step, and uses
+the four-step recurrent backbone for SGD. It selects the epoch and readout using
+training data alone, then trains from scratch on all 2,309 official training objects
+up to the locked epoch. Use `bash h100_first.sh --protocol holdout` for a single
+fit or `bash h100_first.sh --check-only` to stop after the disposable update.
+Run the same command to resume. Existing seven-setting runs remain separate.
+
+`python report_recovery.py` shows progress. The default experiment saves a
+[deployment bundle and a shareable results archive](RECOVERY.md#outputs) in
+`runs/recovery/objbg-native-fps-shuffled-s0/full/`.
+The historical **85.89%** is a comparison target. This repository has no completed
+H100 result for the new training protocol yet.
+
+## Earlier seven-setting study
 
 **[Dataset links, file preparation and two-GPU commands](BENCHMARKS.md)** | [Previous scores](historical.csv) | [LaTeX paper](paper/main.pdf)
 
-The recommended experiment trains the new method on ModelNet10, ModelNet40, ScanObjectNN OBJ-BG, OBJ-ONLY and PB-T50-RS, ShapeNetPart and S3DIS Area 5. It reuses the historical scores and schedules seven new fits per seed. With both GPUs, run the A100 and H100 training lines in separate terminals after preparing data once.
+The earlier runner uses the matched-gradient classification arm and normalized first-point scan inputs. It covers ModelNet10, ModelNet40, ScanObjectNN OBJ-BG, OBJ-ONLY and PB-T50-RS, ShapeNetPart and S3DIS Area 5. It reuses the historical scores and schedules seven new fits per seed. With both GPUs, run the A100 and H100 training lines in separate terminals after preparing data once.
 
     bash setup.sh
     source .venv/bin/activate
@@ -21,7 +47,7 @@ The recommended experiment trains the new method on ModelNet10, ModelNet40, Scan
     # Once both finish
     python scoreboard.py runs/new_a100 runs/new_h100 --out reports/all_seeds
 
-Check the visible GPU order first. The device numbers above assume both GPUs are on one host. The historical model scores are comparison targets. The full-resolution accuracy of the new method is still unmeasured. Appendix F separates historical numbers from the new experiments.
+Check the visible GPU order first. The device numbers above assume both GPUs are on one host. The historical scores are comparison targets. See the paper for the earlier study design. The recovery run above has a separate protocol and results directory.
 
 ## Optional replication with baseline retraining
 

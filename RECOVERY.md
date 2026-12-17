@@ -1,23 +1,22 @@
-# Accuracy-first SSG on one H100
+# Training and evaluation protocol
 
-Start with **ScanObjectNN OBJ-BG, seed 0**. This is the largest gap in the earlier five classification settings. The historical four-step result is 85.89%. On 581 test objects, 499 correct rounds to 85.89% and 500 correct gives 86.06%. A new result needs to be measured.
+[Project overview](README.md) · [Inputs](#inputs-and-preprocessing) · [Comparisons](#how-accuracy-and-cost-are-measured) · [Outputs](#outputs) · [Ablations](#ablations-and-additional-seeds)
 
-## First run
+## ScanObjectNN OBJ-BG on one H100
 
-Use the existing Linux checkout in a GPU allocation. Keep the scheduler's GPU visibility. The H100 80 GB and H100 NVL use the same settings. No checkpoint, extra CUDA extension or new environment is required if the previous study ran here.
+Start from the repository root on a Linux host with a GPU allocation. Keep the GPU visibility assigned by the scheduler. The H100 80 GB and H100 NVL use the same settings. On a fresh host, run `bash setup.sh` once inside the allocation. Training starts from scratch.
 
 ```bash
-git pull --ff-only
 bash h100_first.sh
 ```
 
-On a fresh host, clone the [repository](https://github.com/pacificblaster1708/spatial-spiking-gate), enter the checkout and run `bash setup.sh` once inside the GPU allocation. The launcher activates `.venv` when present. It uses `data7` and `runs/recovery` by default. To use other persistent storage, append `--data /path/to/data7 --out /path/to/runs`.
+The launcher activates `.venv` when present. It uses `data7` and `runs/recovery` by default. To use other persistent storage, append `--data /path/to/data7 --out /path/to/runs`.
 
-The command checks the files, runs one disposable real forward/backward update, then starts training. It does **one seed on one dataset**. The default `full` protocol has two fits. No prior baselines, other seeds or other datasets are scheduled automatically.
+The launcher checks the files and performs one training update on real data. It discards the resulting weights before starting seed 0 on OBJ-BG. The default `full` protocol has two fits.
 
 | Stage | Objects used | What it decides |
 |---|---:|---|
-| Selection | 2,079 train, 230 validation | Train 300 epochs. Keep the first epoch with highest native validation accuracy. Fit and compare the readouts on that checkpoint. |
+| Selection | 2,079 train, 230 validation | Train 300 epochs. Keep the first epoch with the highest native validation accuracy. Fit and compare the readouts on that checkpoint. |
 | Lock | Validation only for decisions | Save epoch, ridge strengths, gains and selected path before test prediction. Validation ties prefer the fast uncorrected path, then the native path. |
 | Full refit | All 2,309 official training objects | Restart from the same seed, keep the original 300-epoch cosine horizon and stop at the locked epoch. Refit the readout coefficients using the locked hyperparameters. |
 | Test | 581 official test objects | Score all prespecified paths on the same final weights. Use the locked choice for the primary result. |
@@ -35,7 +34,7 @@ For Slurm, submit from the checkout using the cluster's normal H100 resource req
 sbatch --gres=gpu:h100:1 --cpus-per-task=8 --mem=48G --output=ssg-%j.log h100_first.sh
 ```
 
-## Inputs and original recipe
+## Inputs and preprocessing
 
 The runner reads the original [ScanObjectNN release](https://hkust-vgd.ust.hk/scanobjectnn/h5_files.zip). It checks local raw files first, then `data7/raw/h5_files.zip`, then HTTP ranges when download is enabled. Only the two required members are fetched. The launcher enables downloading. `python recover.py` alone requires `--download` for missing data. A full local archive can be supplied with `--scan-zip /path/to/h5_files.zip`. For compute nodes without internet, stage the data once on a network-enabled node with shared storage.
 
@@ -45,7 +44,7 @@ python recovery_scan.py --data data7 --datasets objbg
 python recovery_scan.py --data data7 --datasets objonly pb
 ```
 
-Every official HDF5 file is checked by SHA-256. A mismatched file is preserved and training stops. Normalized NPZ files cannot recover the raw coordinates. Cached FPS indices are keyed by raw XYZ and sample count under `data7/ssg_fps/`. The manifest records the actual sampled input digest and exact split IDs are archived. These runs leave `runs/new_*` untouched.
+Every official HDF5 file is checked by SHA-256. A mismatched file is preserved and training stops. Normalized NPZ files cannot recover the raw coordinates. Cached FPS indices are keyed by raw XYZ and sample count under `data7/ssg_fps/`. The manifest records the actual sampled input digest and exact split IDs are archived.
 
 | Key | Input | Official train / test | Historical OA |
 |---|---|---:|---:|
@@ -55,11 +54,20 @@ Every official HDF5 file is checked by SHA-256. A mismatched file is preserved a
 | `m10` | `data7/m10.npz` from resampled ModelNet text | 3,991 / 908 | 94.93% |
 | `m40` | `data7/m40.npz` from resampled ModelNet text | 9,843 / 2,468 | 92.38% |
 
-The scan paths are relative to `data7/raw/h5_files/`. [Data preparation](BENCHMARKS.md) covers ModelNet. The reduced-resolution mesh pilot uses a different input distribution. The earlier ShapeNetPart and S3DIS scripts remain separate because the supplied training package only covered classification.
+The scan paths are relative to `data7/raw/h5_files/`. To prepare ModelNet on a host with network access, activate the Python environment and run the two commands below. The first creates the resampled point caches. The second verifies the split sizes and labels.
 
-**What is preserved.** The native branch uses the original dynamic graph layers, max-before-spiking recurrence, adaptive thresholds and surrogate gradients. It uses 1,024 XYZ points, 20 neighbors, four steps, dropout 0.5 and FP32. Training uses batch 32, cross-entropy with 0.2 label smoothing and SGD with momentum 0.9 and weight decay 0.00001. The learning rate follows a cosine schedule from 0.1 to 0.001. Every training visit shuffles points and applies independent per-axis scales from [2/3, 1.5] and translations from [-0.2, 0.2]. The model sees only XYZ. Normals and foreground masks never enter the classifier.
+```bash
+python benchmark_data.py --root data7 --datasets m10 m40
+python benchmark_data.py --root data7 --datasets m10 m40 --check-only
+```
 
-**What is inferred or changed.** The original package supplied a ModelNet training command and a ScanObjectNN loader with two sampling branches. The exact historical ScanObjectNN command was unavailable. The default uses greedy FPS on all 2,048 raw scan points without re-centering or changing scale. This portable implementation starts at index zero and resolves ties by the lowest unused index. The previous pointops extension may resolve ties differently. ModelNet uses the first 1,024 points, centered and normalized to unit radius. One fixed point permutation per object replaces repeated random test permutations. No voting is used. The split is stratified within the training set with seed 112. PB validation is row-stratified and may include variants of a training object. Model selection never consults test accuracy.
+### Training settings
+
+The four graph layers pool neighbor currents before generating spikes. The network uses adaptive thresholds and surrogate gradients. It uses 1,024 XYZ points, 20 neighbors, four steps, dropout 0.5 and FP32. Training uses batch 32, cross-entropy with 0.2 label smoothing and SGD with momentum 0.9 and weight decay 0.00001. The learning rate follows a cosine schedule from 0.1 to 0.001. Every training visit shuffles points and applies independent per-axis scales from [2/3, 1.5] and translations from [-0.2, 0.2]. The model sees only XYZ. Normals and foreground masks never enter the classifier.
+
+### Point sampling and validation
+
+The historical ScanObjectNN command was unavailable. The default uses greedy farthest-point sampling (FPS) on all 2,048 raw scan points without re-centering or changing scale. This portable implementation starts at index zero and resolves ties by the lowest unused index. Implementations of FPS may resolve ties differently. ModelNet uses the first 1,024 points, centered and normalized to unit radius. One fixed point permutation per object replaces repeated random test permutations. No voting is used. The split is stratified within the training set with seed 112. PB validation is row-stratified and may include variants of a training object. Model selection never consults test accuracy.
 
 ## How accuracy and cost are measured
 
@@ -78,11 +86,11 @@ All options below share one backbone checkpoint within each protocol. The native
 
 For each spatial bin and channel, the covariance is the mean of the bin weight times the spike minus the product of their separate means. This removes the contribution explained by occupancy and mean firing alone. Spatial coordinates are standardized inside the descriptor only. The original scale feeds the graph. Balancing is folded into the final linear map. No extra graph pass is required.
 
-Ridge weights use only fitting rows. The validation grid uses regularization values 0.03, 0.3 and 3 and gains 0, 0.25, 0.5, 1, 2 and 4. Zero gain skips the correction entirely. The native model can win when it predicts more validation objects correctly. The report explicitly states whether the selected model uses a spatial correction. A win by a rate or pool control is evidence for that control. Use `joint_fixed_vs_rate_fixed` and `spatial_pool_vs_pool` to evaluate the spatial contribution.
+Ridge weights use only fitting rows. The validation grid uses regularization values 0.03, 0.3 and 3 and gains 0, 0.25, 0.5, 1, 2 and 4. Zero gain skips the correction entirely. The native model is eligible for selection under the same validation criterion. The report explicitly states whether the selected model uses a spatial correction. A win by a rate or pool control is evidence for that control. Use `joint_fixed_vs_rate_fixed` and `spatial_pool_vs_pool` to evaluate the spatial contribution.
 
-Primary OA is the fraction of all test objects classified correctly. `legacy_mean_of_batch32_pct` reproduces the unweighted average over contiguous 32-object batches as a diagnostic. It gives the final small batch extra weight. The historical figures in [historical.csv](historical.csv) are descriptive targets from a different selection procedure. Only the new same-checkpoint scores support paired comparisons. The 95% intervals use 10,000 paired object resamples and do not quantify variation across training seeds. Report every seed and avoid choosing a method or epoch from the test table.
+Primary overall accuracy (OA) is the fraction of all test objects classified correctly. `legacy_mean_of_batch32_pct` reproduces the unweighted average over contiguous 32-object batches as a diagnostic. It gives the final small batch extra weight. The historical figures in [historical.csv](historical.csv) are descriptive targets from a different selection procedure. Only the new same-checkpoint scores support paired comparisons. The 95% intervals use 10,000 paired object resamples and do not quantify variation across training seeds. Report every seed and avoid choosing a method or epoch from the test table.
 
-**Counted work per OBJ-BG object**
+### Estimated computation per OBJ-BG object
 
 | Path | MACs | Reduction vs native |
 |---|---:|---:|
@@ -91,7 +99,7 @@ Primary OA is the fraction of all test objects classified correctly. `legacy_mea
 | Active joint | 920,217,088 | 65.49% |
 | Active spatial_pool | 920,261,632 | 65.49% |
 
-One dot-product term counts as one MAC. Counts include graph projections, pairwise kNN dot products, point projection, classifier, spatial products and active correction matrix. They exclude top-k selection, memory traffic, comparisons, reductions, point sampling, elementwise arithmetic and nonlinear functions. The primary claim requires **measured accuracy and measured speed**. No energy or wall-time reduction follows directly from these counts.
+Each dot-product term counts as one multiply–accumulate (MAC). Counts include graph projections, pairwise kNN dot products, point projection, classifier, spatial products and active correction matrix. They exclude top-k selection, memory traffic, comparisons, reductions, point sampling, elementwise arithmetic and nonlinear functions. Assess accuracy and speed using the measured results. Operation counts alone cannot establish an energy or latency reduction.
 
 `cost.json` includes 10 warmups and 50 recorded trials per method for batches 1 and 8, interleaved in randomized order on identical device-resident inputs. Times cover the full classifier and any active correction with CUDA synchronization. File loading, offline FPS and host transfers are outside the timing loop. The report includes medians, p95, throughput, peak allocated bytes and individual samples. Inspect `native_vs_factor` and `factor_vs_fast` because finite precision and neighbor ties can change predictions.
 
@@ -121,9 +129,9 @@ predict, metadata, choice = load_bundle(
 logits = predict(xyz)
 ```
 
-## Subsequent runs
+## Ablations and additional seeds
 
-For a validation-only diagnostic, vary one factor at a time. The final line matches the earlier gradient, cached preprocessing and input order. An existing scan NPZ is used only for `legacy`. Otherwise the old converter is reproduced on raw files.
+Each command changes one factor relative to the preceding row and stops before test prediction. The `first` setting selects the first 1,024 points without changing their scale. The `legacy` control also centers and normalizes those points. It reads a cached NPZ when available. The last two commands isolate point order and the gradient approximation.
 
 ```bash
 bash h100_first.sh --validation-only

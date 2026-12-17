@@ -2,6 +2,3 @@
 *.pt binary
 *.npz binary
 *.pdf binary
-# Keep raw evidence exactly as measured for audit.py, including line endings.
-results/** -text
-

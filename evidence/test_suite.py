@@ -193,6 +193,11 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(calibration.threshold(z,post,.3),3.)
         items=list(calibration.exact(z,post,np.arange(6)%2,[True,True]))
         self.assertEqual(len(items),1)
+        from .archive import score_controls
+        controls=list(score_controls(z,post,np.arange(6)%2,[True,True]))
+        self.assertEqual(len(controls),5)
+        for k in ("used","disagreements","net"):
+            self.assertAlmostEqual(items[0][k],controls[0][k])
         self.assertLessEqual(items[0]["any_model_pct"],items[0]["bound_pct"])
         self.assertEqual(len(list(calibration.replay(z,post,np.arange(6)%2,[True,True],2))),5)
         self.assertTrue(np.isfinite(calibration.temperature_audit(z[0],np.arange(6)%2)["nll"]))
@@ -231,6 +236,29 @@ class Pipeline(unittest.TestCase):
                 write_tex(dest,rows[:-1]+[dict(rows[-1],**{field:value})],[])
                 self.assertNotIn("PB-T50-RS",out.read_text())
 
+    def test_hierarchy_and_instrumentation(self):
+        import review_probes as probes
+        from review_training import reducing_gate
+        x=torch.tensor([[.1,.8,.99,.4],[.2,-.2,.1,.13]],requires_grad=True)
+        grad=[]
+        for route in ("max","first","uniform","argmax"):
+            y=reducing_gate(x,route,True)
+            self.assertTrue(torch.equal(y,reducing_gate(x,"max",False)))
+            grad.append(torch.autograd.grad(y.sum(),x)[0])
+        torch.testing.assert_close(grad[0],grad[-1])
+        self.assertFalse(torch.equal(grad[0],grad[1]))
+        net=build(3).eval()
+        with torch.inference_mode():
+            pos=torch.randn(4,32,3)
+            p=dict(gain=.5,weight=torch.randn(27*512,3),bias=torch.randn(3))
+            seen=[]
+            out=probes.instrumented(net,pos,p,lambda j,n:seen.append((j,n)))
+            self.assertEqual(len(seen),22)
+            torch.testing.assert_close(out,routing.predict(net,pos,p,None))
+            self.assertEqual(len(probes.cells()),19)
+            self.assertEqual(list(probes.order_indices([42],32,3)[0]),
+                             list(probes.order_indices([1,42],32,3)[1]))
+
     def test_manifest_and_plan(self):
         self.assertEqual(launch.plan(launch.parser(["first"])),[("first","objbg",0)])
         self.assertEqual(len(launch.plan(launch.parser(["core"]))),15)
@@ -249,7 +277,7 @@ class Pipeline(unittest.TestCase):
                       "--epochs","1","--batch","4","--eval-batch","3","--trials","1","--warmup","0"])
                 a=launch.options(opts,"objbg",0)
                 a.classes,a.points=3,32
-                info=dict(classes=3,dataset="objbg",points=32,sampling="fps")
+                info=dict(classes=3,dataset="objbg",points=32,sampling="fps",xyz_sha256="test")
                 runtime={"device":"cpu"}
                 g=torch.Generator().manual_seed(31)
                 data=(torch.randn(24,32,3,generator=g),torch.arange(24)%3,
@@ -263,6 +291,22 @@ class Pipeline(unittest.TestCase):
                 launch.study_one(root,data,info,a,opts,runtime,"mechanism")
                 if protocol=="full":
                     launch.study_one(root,data,info,a,opts,runtime,"stress")
+                    from unittest.mock import patch
+                    import profile_routing
+                    with patch.object(launch,"options",return_value=a):
+                        profile_routing.run(opts,"objbg",[0],data,info,runtime)
+                        profile_routing.run(opts,"objbg",[0],data,info,runtime)
+                        import review_probes as probes
+                        import review_training as more
+                        record=profile_routing.inputs(opts,"objbg",[0],data,info)[0]
+                        probes.run(record,data,root,runtime)
+                        probes.run(record,data,root,runtime)
+                        more.run(record,data)
+                        more.run(record,data)
+                        rev=record["directory"]/"review"
+                        self.assertEqual(load_json(rev/"counterfactual.json")["factual_mismatches"],0)
+                        self.assertEqual(len(list(rev.glob("order_*.npz"))),10)
+                        self.assertEqual(load_json(rev/"ten_views.json")["draw"],10)
                     opts.groups=["transfer"]
                     launch.study_one(root,data,info,a,opts,runtime,"controls")
                 e=opts.evidence/protocol/"objbg"/"s0"
@@ -271,11 +315,53 @@ class Pipeline(unittest.TestCase):
                 self.assertEqual(load_json(e/"pair"/"lock.json")["validation_n"],6)
                 if protocol=="full":
                     self.assertEqual(len(list((e/"stress").glob("*.npz"))),34)
+            import h100_suite as master
+            from review_audit import Inspector
+            from review_tables import derive
+            cfg=master.parse(["audit","--datasets","objbg"])
+            cfg.out,cfg.reports,cfg.evidence=opts.out,opts.reports,opts.evidence
+            inspector=Inspector(cfg)
+            inspector.epochs,inspector.device,inspector.train_batch=1,"cpu",4
+            inspector.trials,inspector.warmup,inspector.eval_batch=1,0,3
+            inspector.classes={"objbg":3}
+            inspector.counts={"objbg":(18,6)}
+            count=0
+            for key,s,stage,arm,rel,names in master.expected(cfg):
+                if s!=0 or stage not in ("core","stress","controls","mechanism","review"):
+                    continue
+                path=cfg.evidence/rel
+                if all((path/name).exists() for name in names) and arm!="stages":
+                    inspector.verify(key,s,stage,arm,path,names)
+                    count+=1
+            self.assertGreater(count,45)
+            from unittest.mock import patch
+            with patch.object(master,"REPEATS",tuple(f"order_32_{n}" for n in range(10))):
+                with patch("review_audit.Inspector",return_value=inspector):
+                    checked=master.status(cfg,deep=True)
+            self.assertEqual(sum(r["state"]=="invalid" for r in checked),1)  # No CUDA events on this host.
+            self.assertEqual([r["arm"] for r in checked if r["state"]=="invalid"],["stages"])
+            self.assertTrue(any(r["state"]=="missing" for r in checked))
+            additions=derive(cfg,checked)
+            self.assertIn("tables/repeat_tests.csv",additions)
+            self.assertIn("tables/interventions.csv",additions)
             from .report import export
-            export(opts,pack=True)
+            export(opts,pack=True,extras=additions)
+            from review_audit import deliver
+            (opts.evidence/"unrelated.json").write_text("{}")
+            with patch.object(master,"REPEATS",tuple(f"order_32_{n}" for n in range(10))):
+                deliver(cfg,[r for r in checked if r["arm"]!="stages"])
+            self.assertFalse(load_json(cfg.reports/"coverage.json")["complete_seven_settings"])
             self.assertTrue((opts.reports/"clean.csv").is_file())
             self.assertTrue((opts.reports/"replay_exact.csv").is_file())
+            self.assertTrue((opts.reports/"replay_controls.csv").is_file())
+            self.assertTrue((opts.reports/"profile_timing.csv").is_file())
+            pr=load_json(opts.evidence/"full"/"objbg"/"s0"/"profiles"/"seeds-0"/"profile.json")
+            self.assertTrue(pr["verified"])
+            self.assertEqual(len(pr["rows"]),4)
             with zipfile.ZipFile(opts.reports/"ssg-evidence.zip") as arch:
+                self.assertIn("checks/audit.csv",arch.namelist())
+                self.assertIn("tables/repeat_tests.csv",arch.namelist())
+                self.assertFalse(any(n.endswith("unrelated.json") for n in arch.namelist()))
                 self.assertTrue(any(n.endswith("clean.npz") for n in arch.namelist()))
                 self.assertFalse(any(n.endswith(".pt") for n in arch.namelist()))
 

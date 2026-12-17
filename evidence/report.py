@@ -68,7 +68,7 @@ def write_tex(folder,rows,paired):
     (folder/"native-results.tex").write_text("\n".join(out)+"\n",encoding="utf8")
 
 
-def export(a,pack=False):
+def export(a,pack=False,extras=None):
     report=a.reports
     report.mkdir(parents=True,exist_ok=True)
     raw=defaultdict(list)
@@ -137,6 +137,20 @@ def export(a,pack=False):
                 read_head("routing",z,[("fixed_100","fixed_20"),("regularized_100","regularized_20"),
                                        ("fast","regularized_20"),("fixed_100","fixed_perp"),
                                        ("regularized_100","regularized_perp")])
+        for path in sorted((clean/"profiles").glob("*/profile.json")):
+            profile=load_json(path)
+            audit=dict(**index,model_group=profile["group"],verified=profile["verified"])
+            for row in profile["rows"]:
+                raw["profile_decisions"].append(dict(**audit,**row))
+            for fold in range(2):
+                run=load_json(path.parent/f"fold{fold}.json")
+                tag=dict(**audit,fold=fold)
+                flatten_timing(raw["profile_timing"],tag,"two_fold",run["timing"])
+                meter=run["energy"]
+                if meter["status"]=="measured":
+                    raw["profile_energy"].extend(dict(**tag,status="measured",**r) for r in meter["rows"])
+                else:
+                    raw["profile_energy"].append(dict(**tag,**meter))
         if (clean/"timing.json").is_file():
             flatten_timing(raw["timing"],index,"system",load_json(clean/"timing.json"))
         if (clean/"energy.json").is_file():
@@ -167,7 +181,15 @@ def export(a,pack=False):
             pairs0=[("native",k) for k in arm_scores if k not in ("native","ids","labels")]
             pairs0.extend((l,k) for l,k in [("first","argmax"),("uniform","argmax"),
                           ("t1","argmax"),("factor_small","rt"),("factor","matched"),
-                          ("matched","aligned1"),("matched_t1","aligned1"),("point_first","point_argmax")] if l in arm_scores and k in arm_scores)
+                          ("matched","aligned1"),("matched_t1","aligned1"),("point_first","point_argmax"),
+                          ("point_uniform","point_argmax"),("point_max","point_argmax"),
+                          ("group_first","group_argmax"),("group_uniform","group_argmax"),
+                          ("group_max","group_argmax"),("factor","consistency"),
+                          ("matched_t2","matched"),("t2","matched_t2"),
+                          ("factor","ann"),("factor","k10"),("factor","k40"),
+                          ("factor","spatial"),("factor","xyz"),("factor","partial"),
+                          ("t1","fixed_t1"),("factor","fixed"),("factor","fixed125"),
+                          ("factor","fixed150"),("factor","leak")] if l in arm_scores and k in arm_scores)
             read_head("holdout_controls",arm_scores,pairs0)
         if (clean/"stress"/"clean_0.json").is_file():
             clean_scores=load_json(clean/"stress"/"clean_0.json")["scores"]
@@ -180,6 +202,7 @@ def export(a,pack=False):
                 if cell["family"]=="order":
                     raw["order"].append(dict(**index,**{f"L{i+1}":v for i,v in enumerate(cell["bit_change_pct"])}))
     from . import calibration
+    from .archive import score_controls
     for (pr,ds,device,epochs,method),sample in policies.items():
         records=sorted(sample,key=lambda v:v[0])
         ids,y=records[0][1:3]
@@ -188,6 +211,7 @@ def export(a,pack=False):
         tag=dict(protocol=pr,dataset=ds,device=device,epochs=epochs,method=method,
                  seed_ids=" ".join(str(row[0]) for row in records))
         inputs=([r[3] for r in records],[r[4] for r in records],y,[r[5] for r in records])
+        raw["replay_controls"].extend(dict(**tag,**r) for r in score_controls(*inputs))
         raw["replay_exact"].extend(dict(**tag,**r) for r in calibration.exact(*inputs))
         raw["replay_crossfit"].extend(dict(**tag,**r) for r in calibration.replay(*inputs))
     for (pr,ds,device,epochs,stage,ref,candidate),sample in pairs.items():
@@ -234,6 +258,11 @@ def export(a,pack=False):
         with zipfile.ZipFile(tmp,"w",zipfile.ZIP_DEFLATED,compresslevel=5) as store:
             for p in outputs:
                 store.write(p,"tables/"+p.name)
+            for name,path in (extras or {}).items():
+                if (not name.startswith(("tables/","history/","checks/")) or ".." in Path(name).parts
+                        or path.suffix not in (".csv",".npz",".json",".jsonl",".txt")):
+                    raise ValueError("Unexpected report attachment "+name)
+                store.write(path,name)
             for p in sorted(a.evidence.rglob("*")):
                 if p.is_file() and p.suffix in (".json",".npz",".jsonl") and not p.name.endswith(".tmp"):
                     store.write(p,"runs/"+p.relative_to(a.evidence).as_posix())

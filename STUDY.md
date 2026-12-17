@@ -1,5 +1,7 @@
 # Where Spikes Occur in Dynamic Graph Networks
 
+For the complete, audited run use [RUN-H100.md](RUN-H100.md). This page describes the individual stages. The `paper.sh all` convenience command uses smaller defaults and excludes the extra review experiments. Its `pack` command creates a basic archive in the same location. Use `h100_all.sh pack` for the full audited archive.
+
 ## Start on one H100
 
 Use Linux with a recent NVIDIA driver, one visible GPU and persistent storage. H100 80 GB and H100 NVL share the defaults. An A100 40 GB uses the same FP32 recipe. The training batch affects batch normalization. Keep it fixed across comparisons. The runner respects the scheduler's GPU assignment.
@@ -22,12 +24,13 @@ To check a host before committing to the run, use `bash paper.sh check`. This pe
 | `bash paper.sh plan` | Print the default full schedule | None |
 | `bash paper.sh first` | OBJ-BG, seed 0, native classification and paired spatial tests | One 300-epoch selection run, then one refit up to the validation-selected epoch |
 | `bash paper.sh core` | OBJ-BG, ModelNet40, ModelNet10, OBJ-ONLY, PB-T50-RS, seeds 0/1/2 | Only missing native runs and their refits |
+| `bash paper.sh profile` | All five classification settings, seeds 0/1/2 | Reuses finished core checkpoints to time the two-fold policy. Requires the specified runs to be complete |
 | `bash paper.sh mechanism` | OBJ-BG and ModelNet40, three seeds | Reuses native runs or completes them first |
 | `bash paper.sh stress` | Five classification settings, three seeds | Reuses native runs or completes them first |
 | `bash paper.sh sampling` | OBJ-BG, three seeds, five progressively changed settings | Four extra selection fits per seed if the original run is present, validation only |
 | `bash paper.sh controls` | OBJ-BG and ModelNet40, three seeds, 27 distinct control recipes | Separate 300-epoch holdout fits. The original selection checkpoint supplies the native comparator |
 | `bash paper.sh dense` | ShapeNetPart and S3DIS Area 5, three seeds, six variants | 36 dense fits |
-| `bash paper.sh all` | Core, mechanism, stress, sampling, controls and dense in order | Large schedule. Run `plan` first |
+| `bash paper.sh all` | Core, mechanism, stress, sampling, controls, dense and profile in order | Large schedule. Run `plan` first |
 | `bash paper.sh report` | Summarize completed stages | None |
 | `bash paper.sh pack` | Write reports and a weight-free archive | None |
 
@@ -35,6 +38,7 @@ The stages can be run independently on one GPU. For a quick sequence that produc
 
 ~~~bash
 bash paper.sh core --datasets m40 objbg
+bash paper.sh profile --datasets m40 objbg
 bash paper.sh mechanism --datasets m40 objbg
 bash paper.sh stress --datasets m40 objbg
 bash paper.sh pack
@@ -60,6 +64,14 @@ For an exclusive physical GPU with a working NVIDIA energy counter, add `--energ
 A separate replay asks how often a cheap top-1 prediction agrees with the full readout. On calibration rows, collect the largest base margin among seeds whose labels change, using zero when all agree. Keep the largest of these scores. At inference evaluate the spatial readout if the base margin is at or below this cutoff. A model whose correction was disabled already needs no call. This policy preserves a top-1 decision with a marginal rank guarantee on a fresh exchangeable row, averaged over calibration draws. It need not preserve probabilities, energy, latency or accuracy on a particular dataset. It cannot guarantee safety under a distribution shift.
 
 `replay_exact.csv` averages over every calibration subset of a given size without drawing them. The evaluation row is excluded from its calibration subset. Expected counts are scaled to the total number of saved rows. `replay_crossfit.csv` compares two-way splits starting with random key 2719. The other 49 keys measure sensitivity. The comparison policies route low margin, low maximum probability, or high entropy at a nominal 20%. The historical archive analysis also computes a separate supervised temperature fit on each opposite half. These are retrospective diagnostics only. No replay policy or temperature fit contributes to clean classification scores or hyperparameter selection. For deployment, call `evidence.calibration.threshold` on paired frozen logits from a fresh calibration sample. A threshold for one model uses two arrays of shape (objects, classes). To protect any of several models on the same object, stack their aligned arrays on axis 0. This differs from the validation-budget timing path, which can be profiled directly without taking a calibration subset from the benchmark test set.
+
+The `replay_controls.csv` table uses an identical rank rule with five base confidence measures. The raw logit gap and its normalization by the norm of class-centered logits can be compared with the top-two probability gap, the largest softmax probability and one minus normalized entropy. Keep all comparisons visible.
+
+## Time the calibrated rule
+
+After `core`, run `bash paper.sh profile --datasets m40 objbg` on the same GPU host. For a single completed run use `bash paper.sh profile --datasets objbg --seeds 0`. The model group is explicit because taking a maximum across three models gives different thresholds from a single model. No new training is launched. Both held-out halves execute real indexing on the fixed positive-gain map and the regularized map, alongside unconditional and base calls. Add `--energy` on an exclusive GPU to measure the board counter. Run `bash paper.sh pack` afterwards.
+
+Check `profile_decisions.csv` before reading `profile_timing.csv`. A false verification flag means full, base or routed classes differed from stored replay, or compact inference differed from a masked update. Inspect these rows before interpreting speed. The report distinguishes differences from the full method, which are possible by design, from execution mismatches. Mean latency includes rare expensive calls. A median alone may hide them. Per-batch observations are in the packed JSONs. `profile_energy.csv` identifies unavailable counters and skipped runs. Neither calibration nor timing changes training decisions. Both halves are used for retrospective analysis and must be labeled as such.
 
 ## Fixed perturbations
 

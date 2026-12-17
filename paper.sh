@@ -13,4 +13,17 @@ if command -v python >/dev/null 2>&1; then
 else
     py=python3
 fi
-exec "$py" -u -m evidence "$@"
+case "${1:-plan}" in
+    profile)
+        shift
+        exec "$py" -u profile_routing.py "$@"
+        ;;
+    all)
+        "$py" -u -m evidence "$@"
+        shift
+        exec "$py" -u profile_routing.py "$@"
+        ;;
+    *)
+        exec "$py" -u -m evidence "$@"
+        ;;
+esac

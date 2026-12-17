@@ -16,11 +16,51 @@ TASKS = ("m10", "m40", "objbg", "objonly", "pb")
 PATHS = ("base", "xyz", "rate", "additive", "joint")
 
 
+
+def score_controls(base, full, labels, active):
+    """Matched label-free score comparisons, with the SAME any-model guarantee.
+
+    Larger values denote greater confidence. The max-disagreement rule and
+    output size are fixed. All policies use only base logits at inference.
+    No policy is selected on these rows.
+    """
+    a,b = np.asarray(base,dtype=np.float64),np.asarray(full,dtype=np.float64)
+    y=np.asarray(labels)
+    enabled=np.asarray(active,dtype=bool)
+    if (a.ndim!=3 or b.shape!=a.shape or a.shape[:2]!=(len(enabled),len(y)) or
+             not np.array_equal(a[~enabled],b[~enabled])):
+        raise ValueError("Misaligned frozen logits")
+    n=len(y)//2
+    pred=a.argmax(-1)
+    post=b.argmax(-1)
+    changes=pred!=post
+    diff=(post==y).astype(int)-(pred==y).astype(int)
+    g=calibration.gaps(a)
+    centered=a-a.mean(-1,keepdims=True)
+    z=a-a.max(-1,keepdims=True)
+    logp=z-np.log(np.exp(z).sum(-1,keepdims=True))
+    prob=np.exp(logp)
+    scores={"margin":g,"relative":g/np.maximum(np.linalg.norm(centered,axis=-1),1.e-15),
+            "probability_gap":calibration.gaps(prob),"confidence":prob.max(-1),
+            "entropy":np.maximum(0.,1+(prob*logp).sum(-1)/np.log(a.shape[-1]))}
+    for key,c in scores.items():
+        maximum=np.where(changes,c,0.).max(0)
+        skip=calibration.skip_probabilities(c,maximum,n)
+        route=(1-skip)*enabled[:,None]
+        err=calibration.skip_probabilities(maximum,maximum,n).mean()
+        if err>1/(n+1)+1e-12:
+            raise ArithmeticError("Any-model upper bound failed")
+        yield dict(score=key,calibration=n,active=int(enabled.sum()),opportunities=len(y)*int(enabled.sum()),
+                   used=route.sum(),eligible_pct=100*route[enabled].mean() if enabled.any() else None,
+                   net=(diff*route).sum(),full_net=int(diff.sum()),disagreements=(skip*changes).sum(),
+                   any_model_pct=100*err,bound_pct=100/(n+1))
+
+
 def replay(source, out):
     out.mkdir(parents=True, exist_ok=True)
     allrows, comparison, classes, runs, heads, margins, health, dense, timing = ([] for _ in range(9))
     rays, budgets, replay_rows, temp_rows = [], [], [], []
-    exact_rows = []
+    exact_rows, policies, dense_class, switches = [], [], [], []
     with tarfile.open(source, "r:gz") as tar:
         # Read each selected member once in archive order. Avoid repeated gzip seeks.
         keep = {}
@@ -101,6 +141,18 @@ def replay(source, out):
             width = np.ptp(zj-z,axis=1)
             stable = gap > width
             changed = (zj.argmax(1) != p)
+            # Deterministic extrema, including errors, to audit the qualitative examples.
+            post=zj.argmax(1)
+            for kind,mask in (("repair",(p!=y)&(post==y)),("harm",(p==y)&(post!=y)),
+                              ("exchange",changed&(p!=y)&(post!=y))):
+                where=np.flatnonzero(mask)
+                if len(where):
+                    ix=where[gap[where].argmax()]
+                    switches.append(dict(dataset=task,seed=seed,category=kind,rows=len(where),
+                                test_index=int(ix),id=int(ids[ix]),truth=int(y[ix]),
+                                original=int(p[ix]),revised=int(post[ix]),base_margin=gap[ix],
+                                old_vs_new_base=z[ix,p[ix]]-z[ix,post[ix]],
+                                old_vs_new_joint=zj[ix,p[ix]]-zj[ix,post[ix]]))
             if (stable & changed).any():
                 raise ValueError("The deterministic margin bound was violated")
             for pc in (0,1,2,5,10,15,20,25,30,40,50,60,80,100):
@@ -125,6 +177,7 @@ def replay(source, out):
             import csv
             for row in csv.DictReader(io.StringIO(keep[path+"profiling.csv"].decode())):
                 timing.append(dict(**row, study_dataset=task, study_seed=seed))
+        policies.extend(dict(dataset=task,**r) for r in score_controls(z0,z1,y,enabled))
         exact_rows.extend(dict(dataset=task,**r) for r in calibration.exact(z0,z1,y,enabled))
         replay_rows.extend(dict(dataset=task,**r) for r in calibration.replay(z0,z1,y,enabled))
         for name in PATHS:
@@ -157,9 +210,11 @@ def replay(source, out):
             run=meta(path+"report.json")
             if run["seed"]!=seed or run["device"]!="cuda":
                 raise ValueError("Unexpected dense run")
+            for name,value in run["test"]["per_category" if task=="part" else "per_class"].items():
+                dense_class.append(dict(dataset=task,seed=seed,label=name,iou=value))
             dense.append(dict(dataset=task,seed=seed,gpu=run["gpu"],epoch=run["epoch"],
                          **{k:v for k,v in run["test"].items() if isinstance(v,(int,float))}))
-    for key, rows in dict(exact=exact_rows,crossfit=replay_rows,temperature=temp_rows,run=runs,per_seed=allrows,paired=comparison,by_class=classes,
+    for key, rows in dict(dense_class=dense_class,switches=switches,score_controls=policies,exact=exact_rows,crossfit=replay_rows,temperature=temp_rows,run=runs,per_seed=allrows,paired=comparison,by_class=classes,
                           heads=heads,rays=rays,budgets=budgets,margin=margins,quintiles=health,dense=dense,timing=timing).items():
         write_csv(out/(key+".csv"),rows)
     print("Read 15 classification logs, 45 split arrays, and 6 dense reports.",out)

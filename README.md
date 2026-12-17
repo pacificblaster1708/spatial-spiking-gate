@@ -1,43 +1,38 @@
-# Spatial Spiking Gate (SSG)
+# Where Spikes Occur in Dynamic Graph Networks
 
-Can a point-cloud classifier use **where spikes occur** to improve accuracy while reducing inference cost? SSG records spike activity in 27 spatial bins. The experiment compares spatial and firing-rate readouts on the same trained graph network.
+The spatial readout counts active channels at 27 grid vertices. The experiment compares these counts with separate histograms of position and channel activity on the same point clouds and frozen graph features.
 
-## Where Spikes Occur in Dynamic Graph Networks
+## H100 run
 
-See the [paper experiments](STUDY.md) for the full schedule, including matched controls, segmentation, routing, shifts and reporting. The paper runner shares the training directories of the single-run script below. You only need to start one of them.
+Use persistent storage on a Linux GPU host. One visible H100 80 GB or H100 NVL is enough to run the jobs sequentially. See [RUN-H100.md](RUN-H100.md) for data, coverage, recovery and the evidence checklist.
 
 ~~~bash
-bash setup.sh                # once, on a fresh GPU host
-bash paper.sh first          # OBJ-BG, seed 0, then spatial and routing checks
-bash paper.sh core --datasets m40 objbg
-bash paper.sh pack           # reports/paper/ssg-evidence.zip
+bash h100_all.sh plan
+bash h100_all.sh full --energy
 ~~~
 
-Use `bash paper.sh plan` to inspect the complete schedule before allocating GPU time. A successful seed-0 run verifies the pipeline. Three seeds are required for the paper tables.
+The second command starts the **entire** study, including setup on a fresh host. Only use `--energy` on an exclusive physical GPU. Omit it on a shared allocation. This is a large run with 582 training jobs at 300 epochs plus 15 validation-locked refits. It starts with OBJ-BG seed 0. No pretrained model is required. Stop and relaunch with identical options to resume. A completed matching run from `h100_first.sh` is reusable. Do not start two writers on the same directories.
 
-## Single training run without the extra probes
+To inspect the first result before committing to the large run, use `bash h100_all.sh first --energy`. For all classification tests on those native backbones use `bash h100_all.sh main --energy`. Both are included in the full schedule. The optional command `bash h100_all.sh check` verifies data and the training update before committing to full training.
 
-From the repository root, run `bash setup.sh` once on a fresh Linux GPU host. If the Python environment is already set up, start here.
+~~~bash
+bash h100_all.sh status
+bash h100_all.sh pack
+~~~
 
-```bash
-bash h100_first.sh
-```
+Return `reports/paper/ssg-evidence.zip`. The full run already creates it. `pack` rechecks and exports finished rows when you stop early. `bash h100_all.sh audit` returns a nonzero exit status if any required evidence is missing or invalid. Preserve `data7/` and `runs/` separately for resumption.
 
-The default experiment runs **ScanObjectNN OBJ-BG, seed 0**. It verifies the raw scans, samples 1,024 points per object and checks one training update. It then trains for 300 epochs, selects the checkpoint and readout on validation data, and refits on all 2,309 training objects up to the selected epoch. The 581 test objects are reserved for final evaluation.
-
-Run the same command to resume. Use `python report_recovery.py` to check progress.
+The [stage guide](STUDY.md) documents the narrower `paper.sh` interface for individual experiments. The [training protocol](RECOVERY.md) explains input sampling, splits, refitting and Slurm.
 
 ## Read the results
 
-The default run saves its outputs in `runs/recovery/objbg-native-fps-shuffled-s0/full/`.
+- `reports/paper/ssg-evidence.zip` contains numeric results and reports after `pack`. Training weights and raw scans stay on the host.
+- `reports/paper/decisions.csv` compares the validation choice with [historical targets](historical.csv). OBJ-BG requires 500 correct labels out of 581 to exceed 85.89%.
+- `reports/paper/paired.csv` compares predictions on the same inputs. The uncertainty intervals resample test rows with all model seeds kept together.
+- `runs/recovery/objbg-native-fps-shuffled-s0/full/bundle.pt` holds the first fitted model. Use persistent storage for all checkpoints.
 
-| File | What to inspect |
-| --- | --- |
-| `report.json` | Test accuracy, class averages, changed predictions and the selected readout |
-| `cost.json` | Counted operations, measured latency, throughput and memory |
-| `details.tgz` | Shareable results and experiment settings without model weights or raw scans |
-| `bundle.pt` | Trained model and selected readout for inference |
+The archived analysis and native training are separate experiments. The reported hardware measurements cover the archived paths. A new training run must supply its own accuracy, latency and energy measurements.
 
-The [historical scores](historical.csv) are reference values. The OBJ-BG target is **85.89%**. Exceeding it requires at least 500 correct predictions out of 581. The repository contains the experiment code. A completed run supplies the accuracy and GPU timings.
+## Sources and license
 
-See the [training and evaluation protocol](RECOVERY.md) for dataset preparation, validation rules, ablations, additional seeds and Slurm commands.
+The architecture uses dynamic graph convolutions from [Wang et al.](https://doi.org/10.1145/3326362), the efficient linear reordering in [Li et al.](https://openaccess.thecvf.com/content/ICCV2021/html/Li_Towards_Efficient_Graph_Convolutional_Networks_for_Point_Cloud_Handling_ICCV_2021_paper.html), and a membrane rectifier related to [Guo et al.](https://www.ecva.net/papers/eccv_2022/papers_ECCV/papers/136710036.pdf). The [agreement argument](https://doi.org/10.1561/2200000101) uses a conformal rank calculation. The software is distributed under the [Apache License 2.0](LICENSE). Dataset providers retain their own terms.

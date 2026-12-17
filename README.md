@@ -2,7 +2,20 @@
 
 Can a point-cloud classifier use **where spikes occur** to improve accuracy while reducing inference cost? SSG records spike activity in 27 spatial bins. The experiment compares spatial and firing-rate readouts on the same trained graph network.
 
-## Run on one H100
+## Where Spikes Occur in Dynamic Graph Networks
+
+See the [paper experiments](STUDY.md) for the full schedule, including matched controls, segmentation, routing, shifts and reporting. The paper runner shares the training directories of the single-run script below. You only need to start one of them.
+
+~~~bash
+bash setup.sh                # once, on a fresh GPU host
+bash paper.sh first          # OBJ-BG, seed 0, then spatial and routing checks
+bash paper.sh core --datasets m40 objbg
+bash paper.sh pack           # reports/paper/ssg-evidence.zip
+~~~
+
+Use `bash paper.sh plan` to inspect the complete schedule before allocating GPU time. A successful seed-0 run verifies the pipeline. Three seeds are required for the paper tables.
+
+## Single training run without the extra probes
 
 From the repository root, run `bash setup.sh` once on a fresh Linux GPU host. If the Python environment is already set up, start here.
 

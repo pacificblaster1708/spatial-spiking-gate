@@ -11,7 +11,16 @@ bash h100_all.sh plan
 bash h100_all.sh full --energy
 ~~~
 
-The second command starts the **entire** study, including setup on a fresh host. Only use `--energy` on an exclusive physical GPU. Omit it on a shared allocation. This is a large run with 582 training jobs at 300 epochs plus 15 validation-locked refits. It starts with OBJ-BG seed 0. No pretrained model is required. Stop and relaunch with identical options to resume. A completed matching run from `h100_first.sh` is reusable. Do not start two writers on the same directories.
+For several matching H100s on **one host**, run this once instead of the single-GPU command. Set N to your allocation.
+
+~~~bash
+N=4
+bash h100_all.sh full --gpus "$N" --energy
+~~~
+
+The launcher assigns independent experiments to free GPUs, keeps per-fit batches fixed and produces one combined results ZIP. It respects `CUDA_VISIBLE_DEVICES`. Use `bash h100_all.sh resume --gpus "$N" --energy` after stopping an earlier full run. Only one launcher should write the same study.
+
+The full command starts the **entire** study, including setup on a fresh host. Only use `--energy` with exclusive physical GPUs. Omit it on a shared allocation. This is a large run with 582 training jobs at 300 epochs plus 15 validation-locked refits. The serial run starts with OBJ-BG seed 0. No pretrained model is required. Stop and relaunch with identical options to resume. A completed matching run from `h100_first.sh` is reusable. Do not start two writers on the same directories.
 
 To inspect the first result before committing to the large run, use `bash h100_all.sh first --energy`. For all classification tests on those native backbones use `bash h100_all.sh main --energy`. Both are included in the full schedule. The optional command `bash h100_all.sh check` verifies data and the training update before committing to full training.
 

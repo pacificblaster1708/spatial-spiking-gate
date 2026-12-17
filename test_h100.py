@@ -100,5 +100,114 @@ class Study(unittest.TestCase):
         self.assertAlmostEqual(row[1]["delta_pp"],-100*4/9)
 
 
+class Parallel(unittest.TestCase):
+    def test_gpu_masks(self):
+        from h100_parallel import devices
+        from types import SimpleNamespace
+        fake=SimpleNamespace(device_count=lambda:4,get_device_name=lambda i:"H100")
+        self.assertEqual(devices(2,fake,{}),["0","1"])
+        self.assertEqual(devices(2,fake,{"CUDA_VISIBLE_DEVICES":"3, 1,6,2"}),["3","1"])
+        self.assertEqual(devices(2,fake,{"CUDA_VISIBLE_DEVICES":"GPU-ab,GPU-cd"}),["GPU-ab","GPU-cd"])
+        for n,ids in ((5,"0,1,2,3"),(2,"1,1"),(2,""),(2,"2"),(2,"-1,3")):
+            with self.assertRaises(SystemExit):
+                devices(n,fake,{"CUDA_VISIBLE_DEVICES":ids})
+        fake.get_device_name=lambda i:["H100","A100"][i]
+        with self.assertRaises(SystemExit):
+            devices(2,fake,{})
+
+    def test_complete_parallel_schedule(self):
+        import h100_parallel as q
+        a=master.parse(["full","--gpus","8","--energy"])
+        jobs=master.plan(a)
+        deps=q.graph(jobs,True)
+        self.assertEqual(len(deps),642)
+        self.assertEqual(len(q.graph(jobs,False)),627)
+        self.assertEqual(q.graph(master.plan(master.parse(["resume"])),True),deps)
+        self.assertEqual(len([j for j in deps if j[0].startswith("arm.")]),495)
+        self.assertEqual(len([j for j in deps if j[0].startswith("dense.")]),36)
+        for k in master.CLS:
+            self.assertEqual(deps["profile",k,-1],{("core",k,s) for s in master.SEEDS})
+            for s in master.SEEDS:
+                self.assertEqual(deps["core",k,s],{("prepare",k,-1)})
+                self.assertEqual(deps["meter",k,s],{("arm."+v,k,s) for v in q.METER_ARMS})
+                for v in master.STANDARD+master.EXTENDED:
+                    self.assertEqual(deps["arm."+v,k,s],{("holdout",k,s)})
+        self.assertEqual(q.resource(("prepare","m10",-1)),q.resource(("prepare","m40",-1)))
+        self.assertEqual(q.resource(("stress","m10",0)),q.resource(("mechanism","m10",0)))
+        for job in deps:
+            child=master.parse(q.command(a,job)[3:])
+            self.assertEqual(child.job,[job[0],job[1],str(job[2])])
+            self.assertEqual(child.offline,job[0]!="prepare")
+            self.assertEqual(child.gpus,1)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(master.main(["plan","--gpus","4"]),0)
+
+    def test_parallel_queue(self):
+        """Simulate concurrent workers and check every launch against its dependencies."""
+        import h100_parallel as q
+        from unittest.mock import patch
+        import json
+        with tempfile.TemporaryDirectory() as folder,redirect_stdout(io.StringIO()):
+            args=master.parse(["full","--reports",folder,"--gpus","8","--energy"])
+            jobs=master.plan(args)
+            deps=q.graph(jobs,True)
+            done=set()
+            active={}
+            started=set()
+            devices=[str(i) for i in range(8)]
+            def launch(cmd,env,stdout,stderr):
+                slot=env["CUDA_VISIBLE_DEVICES"]
+                job=(cmd[-3],cmd[-2],int(cmd[-1]))
+                self.assertNotIn(slot,active)
+                self.assertIn(slot,devices)
+                self.assertNotIn(job,started)
+                self.assertTrue(deps[job]<=done)
+                self.assertNotIn(q.resource(job),{q.resource(j) for j in active.values()})
+                started.add(job)
+                active[slot]=job
+                class Process:
+                    ticks=len(started)%4+1
+                    def poll(self):
+                        self.ticks-=1
+                        if self.ticks>0:
+                            return None
+                        done.add(job)
+                        active.pop(slot)
+                        return 0
+                return Process()
+            with patch.object(q.subprocess,"Popen",side_effect=launch),patch.object(q.time,"sleep"):
+                self.assertEqual(q.dispatch(args,jobs,devices),[])
+            self.assertEqual(done,set(deps))
+            self.assertFalse(active)
+            path,=(Path(folder)/"logs").glob("*.jsonl")
+            rows=[json.loads(line) for line in path.read_text().splitlines()]
+            self.assertEqual({r["slot"] for r in rows},set(devices))
+            self.assertEqual(len(rows),2*len(deps))
+
+    def test_subprocess_pinning_and_failed_fit(self):
+        import sys,json
+        from unittest.mock import patch
+        import h100_parallel as q
+        with tempfile.TemporaryDirectory() as folder,redirect_stdout(io.StringIO()):
+            args=master.parse(["main","--datasets","objbg","--reports",folder,"--gpus","2"])
+            jobs=master.plan(args)
+            def cmd(a,job):
+                code=int(job==("core","objbg",1))
+                return [sys.executable,"-c",
+                       "import os,sys; print(os.environ['CUDA_VISIBLE_DEVICES']); sys.exit("+str(code)+")"]
+            with patch.object(q,"command",side_effect=cmd):
+                self.assertEqual(q.dispatch(args,jobs,["5","7"]),["core-objbg-s1"])
+            path,=(Path(folder)/"logs").glob("*.jsonl")
+            rows=[json.loads(line) for line in path.read_text().splitlines()]
+            successful=[r for r in rows if r["status"]=="ok"]
+            self.assertEqual({r["slot"] for r in successful},{"5","7"})
+            skipped={r["name"] for r in rows if r["status"]=="dependency"}
+            self.assertEqual(skipped,{"profile-objbg-all","review-objbg-s1",
+                                       "stress-objbg-s1","mechanism-objbg-s1"})
+            for r in successful:
+                txt,=path.parent.glob("*-"+r["name"]+".log")
+                self.assertEqual(txt.read_text().strip(),r["slot"])
+
+
 if __name__=="__main__":
     unittest.main()

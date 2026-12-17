@@ -1,8 +1,33 @@
 # H100 run guide
 
-Use one Linux allocation with an H100 80 GB or H100 NVL, Python 3.11 to 3.13, a CUDA driver, Bash and persistent storage. Run inside the checkout. The launcher uses one visible GPU and starts no cloud services. A fresh run installs into a local virtual environment. A PyTorch CUDA image with working torch 2.6 or newer avoids a second torch installation. The fallback installs torch 2.8.0 for CUDA 12.6. Keep at least 150 GiB free as a planning allowance for archives, extracted data, model states, logs and results. Actual use depends on the filesystem. Avoid ephemeral storage.
+Use one Linux allocation with an H100 80 GB or H100 NVL, Python 3.11 to 3.13, a CUDA driver, Bash and persistent storage. Run inside the checkout. By default the launcher uses one GPU. It starts no cloud services. A fresh run installs into a local virtual environment. A PyTorch CUDA image with working torch 2.6 or newer avoids a second torch installation. The fallback installs torch 2.8.0 for CUDA 12.6. Keep at least 150 GiB free as a planning allowance for archives, extracted data, model states, logs and results. Actual use depends on the filesystem. Avoid ephemeral storage.
 
-## One command
+## Split across N H100s
+
+Run this once on a single Linux host with N matching H100s assigned to you. Replace 4 with the number of GPUs. The plan command is optional.
+
+~~~bash
+N=4
+bash h100_all.sh plan --gpus "$N" --energy
+bash h100_all.sh full --gpus "$N" --energy
+~~~
+
+Only use `--energy` if each GPU is exclusively assigned to this study. A single coordinator assigns one experiment to each free GPU. It respects the order in `CUDA_VISIBLE_DEVICES`, including scheduler IDs. Avoid launching a second coordinator, a shell loop per card or torchrun. Model batch sizes, seeds and the optimizer schedule stay unchanged. The first downloads warm the shared inputs. Classification runs have priority. Dense and control arms can run concurrently once their own inputs are ready. The three-seed profile waits for all native checkpoints of its dataset. Expect some idle devices during startup and as the queue empties.
+
+Use `bash h100_all.sh main --gpus "$N" --energy` for the shorter classification schedule. To switch from an existing single-GPU job, stop that launcher and its workers cleanly and keep the same data, run and report directories. Resume the full schedule with `bash h100_all.sh resume --gpus "$N" --energy`. You can change N on restart. Completed fits and checkpoints from completed epochs are reused when compatible. If only one GPU is visible, leave off `--gpus` for the serial path.
+
+The terminal lists job starts and completions. Each job has its own log in `reports/paper/logs/`. Run `bash h100_all.sh status` in a second terminal. The job log records the GPU slot per task. Subprocess time sums across workers, so it can exceed elapsed wall time. It excludes unused allocated GPUs. Only the coordinator writes the final audit and `reports/paper/ssg-evidence.zip`. Wait for all workers to stop before running a separate pack.
+
+For Slurm, request a single node with N GPUs and **one task**. From the checkout, adapt the time limit, CPUs and RAM to your partition.
+
+~~~bash
+N=4
+sbatch --nodes=1 --ntasks=1 --gpus="$N" --cpus-per-task="$((4*N))" \
+  --mem="$((24*N))G" --time=24:00:00 --output=ssg-%j.log \
+  h100_all.sh full --gpus "$N" --energy
+~~~
+
+## One H100
 
 ~~~bash
 bash h100_all.sh full --energy
@@ -10,7 +35,7 @@ bash h100_all.sh full --energy
 
 Use this command only on an exclusive physical GPU. Omit `--energy` on a shared GPU or MIG slice. The counter is optional and a failed counter is reported. The flag never changes training. There is no external logger, token, pretrained model or manual checkpoint step. Automatic downloads require outbound HTTPS to the sources below. Do not launch a second copy in the same directories.
 
-The full schedule is **582 fits at 300 epochs plus 15 refits**. That is 174,600 epochs before refits. The first sequence evaluates native accuracy and every frozen-head diagnostic before training alternative networks. A single allocation may need multiple restarts. Use a persistent job environment or a scheduler. No GPU-hour estimate is inferred from device specifications.
+The full schedule is **582 fits at 300 epochs plus 15 refits**. That is 174,600 epochs before refits. In serial mode, the first sequence evaluates native accuracy and every frozen-head diagnostic before training alternative networks. A single allocation may need multiple restarts. Use a persistent job environment or a scheduler. No GPU-hour estimate is inferred from device specifications.
 
 ## Inspect or start smaller
 

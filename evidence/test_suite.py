@@ -303,6 +303,12 @@ class Pipeline(unittest.TestCase):
                         probes.run(record,data,root,runtime)
                         more.run(record,data)
                         more.run(record,data)
+                        import h100_parallel
+                        with patch.object(launch,"prepare_data",return_value=(data,info)):
+                            # Resume an extended arm written by serial mode and
+                            # write a new standard arm as a per-GPU worker.
+                            for stage in ("arm.group_max","arm.t1","arm.t1"):
+                                h100_parallel.execute(opts,runtime,stage,"objbg",0)
                         rev=record["directory"]/"review"
                         self.assertEqual(load_json(rev/"counterfactual.json")["factual_mismatches"],0)
                         self.assertEqual(len(list(rev.glob("order_*.npz"))),10)

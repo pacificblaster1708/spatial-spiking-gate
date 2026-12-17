@@ -1,4 +1,4 @@
-"""Fixed H100 study. The default command schedules the entire study on one visible GPU."""
+"""Fixed H100 study. The default command schedules the entire study on one GPU or several GPUs on the same host."""
 import argparse
 from collections import Counter
 import csv
@@ -35,6 +35,7 @@ BASE_FILES=("manifest.json","clean.npz","clean_report.json","clean_decision.json
 def parse(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("mode",choices=MODES,nargs="?",default="full")
+    p.add_argument("--gpus",type=int,default=1,metavar="N",help="Schedule independent jobs over the first N visible GPUs on this host")
     p.add_argument("--datasets",nargs="+",choices=CLS+SEG)
     p.add_argument("--data",type=Path,default=Path("data7"))
     p.add_argument("--out",type=Path,default=Path("runs/recovery"))
@@ -47,6 +48,8 @@ def parse(argv=None):
     p.add_argument("--hourly-rate",type=float,help="Optional cost per elapsed hour for recorded stages")
     p.add_argument("--job",nargs=3,help=argparse.SUPPRESS)
     a=p.parse_args(argv)
+    if a.gpus<1:
+        p.error("--gpus must be a positive integer")
     if a.mode=="help":
         p.print_help()
         raise SystemExit
@@ -114,6 +117,9 @@ def print_plan(a):
     print("Controls:",", ".join(STANDARD+EXTENDED))
     print("Dense:",", ".join(DENSE))
     print("Launch groups:",dict(Counter(stage for stage,k,s in plan(a))))
+    if a.gpus>1:
+        from h100_parallel import describe
+        describe(a,plan(a))
     print("No training started. Use main for the classification evidence without extra backbone fits.")
 
 
@@ -246,7 +252,10 @@ def step(a,stage,k,seed):
     verify_lists()
     opts=launch.parser(["plan",*common(a)])
     runtime=recover.environment(opts)
-    if stage=="check" and k in SEG:
+    if stage in ("prepare","holdout","meter") or stage.startswith(("arm.","dense.")):
+        from h100_parallel import execute
+        execute(opts,runtime,stage,k,seed)
+    elif stage=="check" and k in SEG:
         from benchmark_data import prepare,check
         (check if a.offline else prepare)(a.data,[k])
         data=launch.dense.load_dense(a.data/k,k)
@@ -340,6 +349,13 @@ def main(argv=None):
         return 0
     if a.mode=="_step":
         return step(a,a.job[0],a.job[1],int(a.job[2]))
+    import recover
+    a.reports.mkdir(parents=True,exist_ok=True)
+    with recover.exclusive(a.reports/".suite.lock"):
+        return coordinate(a)
+
+
+def coordinate(a):
     verify_lists()
     if a.mode=="audit":
         return int(any(r["state"]!="verified" for r in status(a,deep=True)))
@@ -358,8 +374,15 @@ def main(argv=None):
             loc.mkdir(parents=True,exist_ok=True)
             print(loc,"free GiB:",int(shutil.disk_usage(loc).free/2**30))
         jobs=plan(a)
-        print("Launching",len(jobs),"stage groups in sequence. Logs:",a.reports/"logs")
-        errors=dispatch(a,jobs)
+        if a.gpus>1:
+            import h100_parallel as parallel
+            slots=parallel.devices(a.gpus,torch.cuda,os.environ)
+            print("GPU slots:",slots,"logs:",a.reports/"logs",flush=True)
+            parallel.describe(a,jobs)
+            errors=parallel.dispatch(a,jobs,slots)
+        else:
+            print("Launching",len(jobs),"stage groups in sequence. Logs:",a.reports/"logs")
+            errors=dispatch(a,jobs)
         elapsed(a)
         if errors:
             print("Failed groups:",", ".join(errors))
